@@ -55,13 +55,13 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
     prompt = (
         f"Actua como agronomo experto en Argentina ({zona_nombre}). "
         f"Clima actual en el lote: {temp}C, {hum}% humedad, {lluvia}mm lluvia. "
-        "Observa con lupa detalles como telaranas, picaduras, manchas o polvillo. "
+        "Regla clave: hilos de telarana entre tallos con punteado amarillo indican aranuela roja (acaros), no hongo oidio. "
         "Responde breve y claro en espanol con secciones:\n"
         "1. CULTIVO DETECTADO\n2. DIAGNOSTICO PRINCIPAL Y ALTERNATIVA (con %)\n"
         "3. SINTOMAS CLAVE EN LA IMAGEN\n4. IMPACTO DEL CLIMA ACTUAL Y MANEJO PREVENTIVO"
     )
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 550,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 850,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
