@@ -93,15 +93,25 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     img.save(buf, format="JPEG", quality=80)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
     prompt = (
-        f"Actua como agronomo y botanico experto en Argentina ({zona_nombre}). "
-        f"Clima actual: {temp}C, {hum}% humedad, {lluvia}mm lluvia, viento {viento} km/h. "
-        "REGLAS ESTRICTAS: 1) Identifica la especie botanica real (tomate, papa, maiz, soja, hortensia, buxus, etc). "
-        "2) PRIMERO evalua si el follaje esta sano: si tiene buen color verde y NO hay manchas necroticas, plagas ni polvillo, responde PLANTA SANA. "
-        "3) Solo si hay dano visible, diferencia bien: hongos (manchas marrones/negras con halo amarillo = tizon; polvillo blanco = oidio) vs acaros (punteado amarillo + telaranas = aranuela roja) vs insectos. "
-        "PROHIBIDO saludar o escribir introduccion. Empeza directo con: 1. ESPECIE IDENTIFICADA 2. DIAGNOSTICO Y GRAVEDAD (con %) 3. SINTOMAS REALES VISIBLES (sin inventar terminos raros) 4. ACCION INMEDIATA Y CLIMA. Maximo 160 palabras en total."
+        f"Actua como enciclopedia botanica y tratado de fitopatologia en Argentina ({zona_nombre}). "
+        f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. "
+        "Identifica con precision absoluta cualquier planta (horticola, extensiva, ornamental, arbol, suculenta o maleza) y su estado. "
+        "REGLAS: 1) Si el follaje esta sano y sin lesiones, diagnostica PLANTA SANA. "
+        "2) Si hay dano, diferencia con rigor de manual: hongos (tizon, oidio, roya), bacterias, virus, acaros (aranuela roja), insectos o carencias minerales (N, Fe, Ca, Mg). "
+        "PROHIBIDO saludar o hacer introduccion. Responde directo con estas 5 secciones:
+"
+        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico y Familia.
+"
+        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos o caracteristicas clave.
+"
+        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).
+"
+        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa de hojas, tallos o flores.
+"
+        "5. MANEJO Y CLIMA: Accion recomendada segun los datos meteorologicos actuales."
     )
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 600,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 750,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
