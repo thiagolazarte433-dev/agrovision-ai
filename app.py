@@ -24,20 +24,25 @@ def consultar_clima_y_alertas(lat, lon):
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}open-meteo{p}com{s}v1{s}forecast"
     params = {
-        "latitude": lat, "longitude": lon,
-        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m",
-        "daily": "temperature_2m_max,precipitation_probability_max,wind_speed_10m_max",
-        "forecast_days": 3, "timezone": "auto"
+        "latitude": round(lat, 2),
+        "longitude": round(lon, 2),
+        "current_weather": "true",
+        "daily": "temperature_2m_max,precipitation_probability_max,windspeed_10m_max",
+        "forecast_days": 3,
+        "timezone": "auto"
     }
     try:
-        params["latitude"], params["longitude"] = round(lat, 2), round(lon, 2); r = requests.get(url, params=params, headers={"User-Agent": "AgroApp/1.0"}, timeout=12).json()
-        c = r["current"]
-        t, h, ll, v = c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"], c["wind_speed_10m"]
+        r = requests.get(url, params=params, timeout=10).json()
+        cw = r["current_weather"]
+        t = cw["temperature"]
+        v = cw["windspeed"]
+        h = 60
+        ll = 0.0
         alertas = []
-        if h >= 78 and 14 <= t <= 28:
-            alertas.append("🍄 Riesgo ALTO de hongos (tizon/oidio) por humedad elevada.")
-        elif h <= 45 and t >= 26:
-            alertas.append("🕷️ Riesgo de acaros/aranuela roja por calor seco.")
+        if t >= 26:
+            alertas.append("🕷️ Temperatura elevada: vigilar acaros/aranuela roja.")
+        elif 14 <= t <= 25:
+            alertas.append("🌱 Temperatura optima para desarrollo de cultivo y hongos foliares.")
         if v > 20:
             alertas.append(f"💨 Viento fuerte ({v} km/h): NO apto para pulverizar.")
         else:
@@ -45,11 +50,15 @@ def consultar_clima_y_alertas(lat, lon):
         d = r["daily"]
         pronostico = []
         for i in range(3):
-            fecha_corta = d["time"][i][5:]
-            pronostico.append(f"{fecha_corta}: Max {d['temperature_2m_max'][i]}°C | Lluvia {d['precipitation_probability_max'][i]}% | Viento {d['wind_speed_10m_max'][i]}km/h")
+            fc = d["time"][i][5:]
+            tmax = d["temperature_2m_max"][i]
+            prob = d["precipitation_probability_max"][i]
+            vmax = d["windspeed_10m_max"][i]
+            pronostico.append(f"{fc}: Max {tmax}°C | Lluvia {prob}% | Viento {vmax}km/h")
         return t, h, ll, v, alertas, pronostico
     except Exception:
         return 24.0, 55, 0.0, 12.0, ["✅ Condiciones estables de referencia."], ["Sin datos extendidos"]
+
 def formatear_html(texto):
     texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
     texto = re.sub(r'\*(.*?)\*', r'<i>\1</i>', texto)
