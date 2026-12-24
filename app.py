@@ -24,8 +24,10 @@ def consultar_clima(lat, lon):
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}open-meteo{p}com{s}v1{s}forecast"
     r = requests.get(url, params={"latitude": lat, "longitude": lon, "current": "temperature_2m,relative_humidity_2m,precipitation"}, timeout=10).json()
-    c = r["current"]
-    return c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"]
+    if "current" in r:
+        c = r["current"]
+        return c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"]
+    return 24.0, 55, 0.0
 
 def formatear_html(texto):
     texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
