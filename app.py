@@ -18,7 +18,7 @@ def obtener_clave():
             for line in f:
                 if line.startswith("GROQ_API_KEY="):
                     return line.strip().split("=", 1)[1].strip('"')
-    return os.environ.get("GROQ_API_KEY", "").strip()
+    return os.environ.get("GROQ_API_KEY", "").strip().strip(chr(34)).strip(chr(39))
 
 def consultar_clima(lat, lon):
     s, p = chr(47), chr(46)
