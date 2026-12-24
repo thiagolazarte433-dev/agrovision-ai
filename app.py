@@ -80,25 +80,31 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
     img = ImageOps.exif_transpose(Image.open(imagen_file)).convert("RGB")
-    img.thumbnail((768, 768))
+    img.thumbnail((1024, 1024))
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=80)
+    img.save(buf, format="JPEG", quality=88)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
     prompt = (
-        f"Actua como enciclopedia botanica y tratado de fitopatologia en Argentina ({zona_nombre}). "
+        f"Actua como botanico taxonomista y fitopatologo experto en Argentina ({zona_nombre}). "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. "
-        "Identifica con precision absoluta cualquier planta (cultivo, hortaliza, ornamental, arbol, suculenta o maleza) y su sanidad. "
-        "REGLAS: 1) Si el follaje esta sano y sin lesiones, diagnostica PLANTA SANA. "
-        "2) Si hay dano, diferencia con rigor de manual: hongos (tizon, oidio, roya), bacterias, virus, acaros (aranuela roja), insectos o carencias minerales. "
-        "PROHIBIDO saludar o hacer introduccion. Responde directo con estas 5 secciones:\n"
-        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico y Familia.\n"
-        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos o caracteristicas clave.\n"
-        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).\n"
-        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa de hojas, tallos o flores.\n"
+        "PROTOCOLO DE PRECISION EXTREMA: "
+        "1) Enfocate en la planta PRINCIPAL del centro de la imagen (si hay otras atras, solo mencionalas al final en una linea). "
+        "2) Aplica clave dicotomica de manual antes de nombrar la especie: analiza tamano real de hoja, textura (coriacea vs herbacea), apice (redondeado/emarginado en Buxus vs agudo en Ligustrum), borde y porte. Nunca confundas especies gemelas. "
+        "3) Evalua sanidad con rigor: si el follaje esta verde y integro, responde PLANTA SANA. Si hay dano, diferencia hongos, bacterias, virus, acaros, insectos o carencias minerales. "
+        "PROHIBIDO saludar. Responde directo con estas 5 secciones:
+"
+        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico, Familia y Rasgo clave que confirma la especie.
+"
+        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos.
+"
+        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).
+"
+        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa.
+"
         "5. MANEJO Y CLIMA: Accion recomendada segun los datos meteorologicos actuales."
     )
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 720,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 750, "temperature": 0.1,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
