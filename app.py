@@ -30,7 +30,7 @@ def consultar_clima_y_alertas(lat, lon):
         "forecast_days": 3, "timezone": "auto"
     }
     try:
-        r = requests.get(url, params=params, timeout=10).json()
+        params["latitude"], params["longitude"] = round(lat, 2), round(lon, 2); r = requests.get(url, params=params, headers={"User-Agent": "AgroApp/1.0"}, timeout=12).json()
         c = r["current"]
         t, h, ll, v = c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"], c["wind_speed_10m"]
         alertas = []
@@ -80,10 +80,10 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
         "REGLAS ESTRICTAS: 1) Identifica la especie botanica real (tomate, papa, maiz, soja, hortensia, buxus, etc). "
         "2) PRIMERO evalua si el follaje esta sano: si tiene buen color verde y NO hay manchas necroticas, plagas ni polvillo, responde PLANTA SANA. "
         "3) Solo si hay dano visible, diferencia bien: hongos (manchas marrones/negras con halo amarillo = tizon; polvillo blanco = oidio) vs acaros (punteado amarillo + telaranas = aranuela roja) vs insectos. "
-        "Responde breve y claro en espanol: 1. ESPECIE IDENTIFICADA 2. ESTADO SANITARIO Y DIAGNOSTICO (con %) 3. OBSERVACION VISUAL 4. MANEJO PREVENTIVO SEGUN EL CLIMA"
+        "PROHIBIDO saludar o escribir introduccion. Empeza directo con: 1. ESPECIE IDENTIFICADA 2. DIAGNOSTICO Y GRAVEDAD (con %) 3. SINTOMAS REALES VISIBLES (sin inventar terminos raros) 4. ACCION INMEDIATA Y CLIMA. Maximo 160 palabras en total."
     )
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 480,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 600,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
