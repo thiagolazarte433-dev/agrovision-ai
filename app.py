@@ -167,17 +167,27 @@ puntos.forEach(p => {
       .addTo(map).bindPopup('<b>' + p.fecha + '</b><br>' + p.resumen);
   }
 });
+let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
+function fijarPunto(lt, ln, texto){
+  lt = parseFloat(lt).toFixed(6); ln = parseFloat(ln).toFixed(6);
+  document.getElementById('lat').value = lt;
+  document.getElementById('lon').value = ln;
+  pinActual.setLatLng([lt, ln]);
+  map.setView([lt, ln], 18);
+  document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
+}
+pinActual.on('dragend', () => { const c = pinActual.getLatLng(); fijarPunto(c.lat, c.lng); });
+map.on('click', e => { fijarPunto(e.latlng.lat, e.latlng.lng); });
+
 function usarGPS(){
   const b = document.getElementById('btnGps');
   if(!navigator.geolocation){ b.innerText='GPS no disponible'; return; }
-  b.innerText='⏳ Buscando satelites...';
+  b.innerText='⏳ Calibrando satelites GPS...';
   navigator.geolocation.getCurrentPosition(p=>{
-    const lt = p.coords.latitude.toFixed(5), ln = p.coords.longitude.toFixed(5);
-    document.getElementById('lat').value = lt;
-    document.getElementById('lon').value = ln;
-    map.setView([lt, ln], 17);
-    b.innerText='✅ GPS activado ('+parseFloat(lt).toFixed(3)+', '+parseFloat(ln).toFixed(3)+')';
-  }, ()=>{ b.innerText='⚠️ No se pudo obtener GPS (usando zona elegida)'; });
+    const acc = Math.round(p.coords.accuracy);
+    fijarPunto(p.coords.latitude, p.coords.longitude, '✅ GPS exacto (±'+acc+'m)');
+  }, ()=>{ b.innerText='⚠️ Activa la Ubicacion del celular o toca el mapa'; },
+  {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
 }
 </script></body></html>
 """
