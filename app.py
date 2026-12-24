@@ -52,16 +52,9 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=80)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-    prompt = (
-        f"Actua como agronomo experto en Argentina ({zona_nombre}). "
-        f"Clima actual en el lote: {temp}C, {hum}% humedad, {lluvia}mm lluvia. "
-        "Regla clave: hilos de telarana entre tallos con punteado amarillo indican aranuela roja (acaros), no hongo oidio. "
-        "Responde breve y claro en espanol con secciones:\n"
-        "1. CULTIVO DETECTADO\n2. DIAGNOSTICO PRINCIPAL Y ALTERNATIVA (con %)\n"
-        "3. SINTOMAS CLAVE EN LA IMAGEN\n4. IMPACTO DEL CLIMA ACTUAL Y MANEJO PREVENTIVO"
-    )
+    prompt = (f"Actua como agronomo y botanico experto en Argentina ({zona_nombre}). Clima actual: {temp}C, {hum}% humedad, {lluvia}mm lluvia. REGLAS ESTRICTAS: 1) Identifica la especie botanica real (ej. Buxus/boj, tomate, papa, maiz, soja, citricos, etc.). 2) PRIMERO evalua si el follaje esta sano: si tiene buen color verde y NO hay manchas, mordeduras, polvillo ni telaranas reales, responde PLANTA SANA y NO inventes plagas. 3) Solo si hay dano visible, diferencia entre acaros (telaranas+punteado seco), hongos (polvillo/manchas humedas), insectos o estres solar. Responde breve y claro en espanol: 1. ESPECIE IDENTIFICADA 2. ESTADO SANITARIO Y DIAGNOSTICO (con %) 3. OBSERVACION VISUAL 4. RECOMENDACION SEGUN CLIMA")
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 850,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 450,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
