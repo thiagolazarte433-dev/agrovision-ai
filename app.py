@@ -1,0 +1,118 @@
+import os, re, json, base64, io, requests
+from datetime import datetime
+from flask import Flask, request, render_template_string
+from PIL import Image
+
+app = Flask(__name__)
+
+ZONAS = {
+    "mdp": ("Mar del Plata / Cinturon Horticola", -38.00, -57.55),
+    "balcarce": ("Balcarce (Zona Papera / Mixta)", -37.84, -58.25),
+    "tandil": ("Tandil (Agricola / Ganadera)", -37.32, -59.13),
+    "pergamino": ("Pergamino (Zona Nucleo)", -33.89, -60.57)
+}
+
+def obtener_clave():
+    if os.path.exists(".env"):
+        with open(".env") as f:
+            for line in f:
+                if line.startswith("GROQ_API_KEY="):
+                    return line.strip().split("=", 1)[1].strip('"')
+    return os.environ.get("GROQ_API_KEY", "")
+
+def consultar_clima(lat, lon):
+    s, p = chr(47), chr(46)
+    url = f"https:{s}{s}api{p}open-meteo{p}com{s}v1{s}forecast"
+    r = requests.get(url, params={"latitude": lat, "longitude": lon, "current": "temperature_2m,relative_humidity_2m,precipitation"}).json()
+    c = r["current"]
+    return c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"]
+
+def formatear_html(texto):
+    texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
+    texto = re.sub(r'\*(.*?)\*', r'<i>\1</i>', texto)
+    return texto
+
+def guardar_historial(zona, clima, resumen):
+    datos = []
+    if os.path.exists("historial.json"):
+        with open("historial.json") as f:
+            datos = json.load(f)
+    datos.insert(0, {"fecha": datetime.now().strftime("%d/%m %H:%M"), "zona": zona, "clima": clima, "resumen": resumen[:140] + "..."})
+    with open("historial.json", "w") as f:
+        json.dump(datos[:5], f)
+def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
+    clave = obtener_clave()
+    s, p = chr(47), chr(46)
+    url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
+    img = Image.open(imagen_file).convert("RGB")
+    img.thumbnail((800, 800))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    prompt = (
+        f"Actua como agronomo experto en Argentina ({zona_nombre}). "
+        f"Clima actual en el lote: {temp}C, {hum}% humedad, {lluvia}mm lluvia. "
+        "Observa con lupa detalles como telaranas, picaduras, manchas o polvillo. "
+        "Responde breve y claro en espanol con secciones:\n"
+        "1. CULTIVO DETECTADO\n2. DIAGNOSTICO PRINCIPAL Y ALTERNATIVA (con %)\n"
+        "3. SINTOMAS CLAVE EN LA IMAGEN\n4. IMPACTO DEL CLIMA ACTUAL Y MANEJO PREVENTIVO"
+    )
+    payload = {
+        "model": "qwen/qwen3.8-27b", "max_tokens": 550,
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+        ]}]
+    }
+    resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload)
+    if resp.status_code != 200:
+        return f"Error de API ({resp.status_code}): {resp.text}"
+    return resp.json()["choices"][0]["message"]["content"]
+
+HTML = """
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroVision AI</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
+  .card { max-width: 480px; margin: auto; background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+  h1 { color: #4ade80; margin: 0 0 4px 0; font-size: 24px; }
+  p.sub { color: #94a3b8; font-size: 14px; margin-top: 0; }
+  label { display: block; margin-top: 14px; font-weight: 600; font-size: 14px; color: #cbd5e1; }
+  select, input[type=file] { width: 100%; padding: 12px; margin-top: 6px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+  button { width: 100%; padding: 14px; margin-top: 18px; background: #22c55e; color: #052e16; font-weight: bold; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; }
+  .clima { background: #0f172a; padding: 12px; border-radius: 10px; margin-top: 16px; border-left: 4px solid #38bdf8; font-size: 14px; }
+  .res { background: #0f172a; padding: 14px; border-radius: 10px; margin-top: 12px; border-left: 4px solid #4ade80; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+  .res b { color: #86efac; }
+  .hist { margin-top: 22px; border-top: 1px solid #334155; padding-top: 14px; }
+  .hist h3 { font-size: 15px; color: #94a3b8; margin: 0 0 10px 0; }
+  .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
+</style></head><body><div class="card">
+  <h1>🌱 AgroVision AI</h1><p class="sub">Diagnostico fitosanitario + Clima en vivo</p>
+  <form method="POST" enctype="multipart/form-data">
+    <label>📍 Zona del cultivo:</label>
+    <select name="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
+    <label>📸 Foto de la hoja o planta:</label>
+    <input type="file" name="foto" accept="image/*" required>
+    <button type="submit">🔍 Analizar Cultivo</button>
+  </form>
+  {% if clima %}<div class="clima"><b>🌦️ Clima en {{zona_nombre}}:</b><br>{{clima}}</div><div class="res">{{resultado|safe}}</div>{% endif %}
+  {% if historial %}<div class="hist"><h3>📋 Ultimos analisis en el lote</h3>{% for h in historial %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b> ({{h.clima}})<br>{{h.resumen}}</div>{% endfor %}</div>{% endif %}
+</div></body></html>
+"""
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+    zona_sel = request.form.get("zona", "mdp")
+    clima = resultado = zona_nombre = None
+    if request.method == "POST" and "foto" in request.files:
+        zona_nombre, lat, lon = ZONAS[zona_sel]
+        t, h, ll = consultar_clima(lat, lon)
+        clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm"
+        crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll)
+        guardar_historial(zona_nombre, clima, crudo.replace("*", ""))
+        resultado = formatear_html(crudo)
+    historial = json.load(open("historial.json")) if os.path.exists("historial.json") else []
+    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, clima=clima, zona_nombre=zona_nombre, resultado=resultado, historial=historial)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
