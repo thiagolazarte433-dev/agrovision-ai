@@ -20,15 +20,36 @@ def obtener_clave():
                     return line.strip().split("=", 1)[1].strip('"')
     return os.environ.get("GROQ_API_KEY", "").strip().strip(chr(34)).strip(chr(39))
 
-def consultar_clima(lat, lon):
+def consultar_clima_y_alertas(lat, lon):
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}open-meteo{p}com{s}v1{s}forecast"
-    r = requests.get(url, params={"latitude": lat, "longitude": lon, "current": "temperature_2m,relative_humidity_2m,precipitation"}, timeout=10).json()
-    if "current" in r:
+    params = {
+        "latitude": lat, "longitude": lon,
+        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m",
+        "daily": "temperature_2m_max,precipitation_probability_max,wind_speed_10m_max",
+        "forecast_days": 3, "timezone": "auto"
+    }
+    try:
+        r = requests.get(url, params=params, timeout=10).json()
         c = r["current"]
-        return c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"]
-    return 24.0, 55, 0.0
-
+        t, h, ll, v = c["temperature_2m"], c["relative_humidity_2m"], c["precipitation"], c["wind_speed_10m"]
+        alertas = []
+        if h >= 78 and 14 <= t <= 28:
+            alertas.append("🍄 Riesgo ALTO de hongos (tizon/oidio) por humedad elevada.")
+        elif h <= 45 and t >= 26:
+            alertas.append("🕷️ Riesgo de acaros/aranuela roja por calor seco.")
+        if v > 20:
+            alertas.append(f"💨 Viento fuerte ({v} km/h): NO apto para pulverizar.")
+        else:
+            alertas.append(f"✅ Viento calmo ({v} km/h): Ventana apta para aplicaciones.")
+        d = r["daily"]
+        pronostico = []
+        for i in range(3):
+            fecha_corta = d["time"][i][5:]
+            pronostico.append(f"{fecha_corta}: Max {d['temperature_2m_max'][i]}°C | Lluvia {d['precipitation_probability_max'][i]}% | Viento {d['wind_speed_10m_max'][i]}km/h")
+        return t, h, ll, v, alertas, pronostico
+    except Exception:
+        return 24.0, 55, 0.0, 12.0, ["✅ Condiciones estables de referencia."], ["Sin datos extendidos"]
 def formatear_html(texto):
     texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
     texto = re.sub(r'\*(.*?)\*', r'<i>\1</i>', texto)
@@ -37,14 +58,15 @@ def formatear_html(texto):
 def guardar_historial(zona, clima, resumen):
     try:
         datos = json.load(open("historial.json")) if os.path.exists("historial.json") else []
-        datos.insert(0, {"fecha": datetime.now().strftime("%d/%m %H:%M"), "zona": zona, "clima": clima, "resumen": resumen[:140] + "..."})
+        datos.insert(0, {"fecha": datetime.now().strftime("%d/%m %H:%M"), "zona": zona, "clima": clima, "resumen": resumen[:110] + "..."})
         json.dump(datos[:5], open("historial.json", "w"))
     except Exception:
         pass
-def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
+
+def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     clave = obtener_clave()
     if not clave:
-        return "Falta configurar GROQ_API_KEY en el servidor."
+        return "Error: Falta configurar GROQ_API_KEY."
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
     img = ImageOps.exif_transpose(Image.open(imagen_file)).convert("RGB")
@@ -52,9 +74,16 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=80)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-    prompt = (f"Actua como agronomo y botanico experto en Argentina ({zona_nombre}). Clima actual: {temp}C, {hum}% humedad, {lluvia}mm lluvia. REGLAS ESTRICTAS: 1) Identifica la especie botanica real (ej. Buxus/boj, tomate, papa, maiz, soja, citricos, etc.). 2) PRIMERO evalua si el follaje esta sano: si tiene buen color verde y NO hay manchas, mordeduras, polvillo ni telaranas reales, responde PLANTA SANA y NO inventes plagas. 3) Solo si hay dano visible, diferencia entre acaros (telaranas+punteado seco), hongos (polvillo/manchas humedas), insectos o estres solar. Responde breve y claro en espanol: 1. ESPECIE IDENTIFICADA 2. ESTADO SANITARIO Y DIAGNOSTICO (con %) 3. OBSERVACION VISUAL 4. RECOMENDACION SEGUN CLIMA")
+    prompt = (
+        f"Actua como agronomo y botanico experto en Argentina ({zona_nombre}). "
+        f"Clima actual: {temp}C, {hum}% humedad, {lluvia}mm lluvia, viento {viento} km/h. "
+        "REGLAS ESTRICTAS: 1) Identifica la especie botanica real (tomate, papa, maiz, soja, hortensia, buxus, etc). "
+        "2) PRIMERO evalua si el follaje esta sano: si tiene buen color verde y NO hay manchas necroticas, plagas ni polvillo, responde PLANTA SANA. "
+        "3) Solo si hay dano visible, diferencia bien: hongos (manchas marrones/negras con halo amarillo = tizon; polvillo blanco = oidio) vs acaros (punteado amarillo + telaranas = aranuela roja) vs insectos. "
+        "Responde breve y claro en espanol: 1. ESPECIE IDENTIFICADA 2. ESTADO SANITARIO Y DIAGNOSTICO (con %) 3. OBSERVACION VISUAL 4. MANEJO PREVENTIVO SEGUN EL CLIMA"
+    )
     payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 450,
+        "model": "qwen/qwen3.8-27b", "max_tokens": 480,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
@@ -64,28 +93,28 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia):
     if resp.status_code != 200:
         return f"Error de IA ({resp.status_code}): {resp.text}"
     return resp.json()["choices"][0]["message"]["content"]
-
 HTML = """
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AgroVision AI</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
-  .card { max-width: 480px; margin: auto; background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+  .card { max-width: 480px; margin: auto; background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
   h1 { color: #4ade80; margin: 0 0 4px 0; font-size: 24px; }
   p.sub { color: #94a3b8; font-size: 14px; margin-top: 0; }
   label { display: block; margin-top: 14px; font-weight: 600; font-size: 14px; color: #cbd5e1; }
-  select, input[type=file] { width: 100%; padding: 12px; margin-top: 6px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
-  .btn-gps { width: 100%; padding: 10px; margin-top: 8px; background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .btn-main { width: 100%; padding: 14px; margin-top: 18px; background: #22c55e; color: #052e16; font-weight: bold; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; }
-  .btn-wa { display: block; text-align: center; padding: 12px; margin-top: 14px; background: #16a34a; color: white; text-decoration: none; font-weight: bold; border-radius: 10px; font-size: 14px; }
+  select, input[type=file] { width: 100%; padding: 12px; margin-top: 6px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
+  .btn-gps { width: 100%; padding: 10px; margin-top: 8px; background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; border-radius: 10px; font-weight: 600; }
+  .btn-main { width: 100%; padding: 14px; margin-top: 18px; background: #22c55e; color: #052e16; font-weight: 700; font-size: 16px; border: none; border-radius: 10px; }
+  .btn-wa { display: block; text-align: center; padding: 12px; margin-top: 14px; background: #16a34a; color: #fff; text-decoration: none; font-weight: 700; border-radius: 10px; }
   .clima { background: #0f172a; padding: 12px; border-radius: 10px; margin-top: 16px; border-left: 4px solid #38bdf8; font-size: 14px; }
-  .res { background: #0f172a; padding: 14px; border-radius: 10px; margin-top: 12px; border-left: 4px solid #4ade80; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+  .alerta { background: #172554; padding: 10px; border-radius: 8px; margin-top: 8px; border-left: 4px solid #f59e0b; font-size: 13px; }
+  .res { background: #0f172a; padding: 14px; border-radius: 10px; margin-top: 12px; border-left: 4px solid #4ade80; line-height: 1.5; white-space: pre-line; font-size: 14px; }
   .res b { color: #86efac; }
   .hist { margin-top: 22px; border-top: 1px solid #334155; padding-top: 14px; }
   .hist h3 { font-size: 15px; color: #94a3b8; margin: 0 0 10px 0; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
 </style></head><body><div class="card">
-  <h1>🌱 AgroVision AI</h1><p class="sub">Diagnostico fitosanitario + Clima en vivo</p>
+  <h1>🌱 AgroVision AI</h1><p class="sub">Diagnostico fitosanitario + Alertas climaticas</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
@@ -93,11 +122,18 @@ HTML = """
     <button type="button" class="btn-gps" id="btnGps" onclick="usarGPS()">🛰️ Usar mi ubicacion GPS exacta</button>
     <label>📸 Foto de la hoja o planta:</label>
     <input type="file" name="foto" accept="image/*" required>
-    <button type="submit" class="btn-main" onclick="this.innerText='⏳ Analizando planta...'">🔍 Analizar Cultivo</button>
+    <button type="submit" class="btn-main">🔍 Analizar Cultivo</button>
   </form>
-  {% if clima %}<div class="clima"><b>🌦️ Clima en {{zona_nombre}}:</b><br>{{clima}}</div><div class="res">{{resultado|safe}}</div>
-  <a class="btn-wa" href="https://wa.me/?text={{texto_wa}}" target="_blank">📲 Compartir informe por WhatsApp</a>{% endif %}
-  {% if historial %}<div class="hist"><h3>📋 Ultimos analisis en el lote</h3>{% for h in historial %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b> ({{h.clima}})<br>{{h.resumen}}</div>{% endfor %}</div>{% endif %}
+  {% if clima %}
+  <div class="clima">
+    <b>⛅ Clima en {{zona_nombre}}:</b><br>{{clima}}
+    {% if pronostico %}<div style="margin-top:6px; color:#94a3b8; font-size:12px;"><b>📅 Pronostico 3 dias:</b><br>{{ pronostico | join('<br>') | safe }}</div>{% endif %}
+  </div>
+  {% for a in alertas %}<div class="alerta">{{a}}</div>{% endfor %}
+  <div class="res">{{resultado|safe}}</div>
+  <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir informe por WhatsApp</a>
+  {% endif %}
+  {% if historial %}<div class="hist"><h3>📋 Ultimos analisis en el lote</h3>{% for h in historial %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b><br>{{h.resumen}}</div>{% endfor %}</div>{% endif %}
 </div>
 <script>
 function usarGPS(){
@@ -116,7 +152,9 @@ function usarGPS(){
 @app.route("/", methods=["GET", "POST"])
 def home():
     zona_sel = request.form.get("zona", "mdp")
-    clima = resultado = zona_nombre = texto_wa = None
+    clima = resultado = zona_nombre = link_wa = None
+    alertas, pronostico = [], []
+    s = chr(47)
     try:
         if request.method == "POST" and "foto" in request.files:
             lat_gps, lon_gps = request.form.get("lat"), request.form.get("lon")
@@ -124,18 +162,19 @@ def home():
                 zona_nombre, lat, lon = f"Lote GPS ({lat_gps}, {lon_gps})", float(lat_gps), float(lon_gps)
             else:
                 zona_nombre, lat, lon = ZONAS[zona_sel]
-            t, h, ll = consultar_clima(lat, lon)
-            clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm"
-            crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll)
+            t, h, ll, v, alertas, pronostico = consultar_clima_y_alertas(lat, lon)
+            clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h"
+            crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll, v)
             limpio = crudo.replace("*", "")
             guardar_historial(zona_nombre, clima, limpio)
             resultado = formatear_html(crudo)
             texto_wa = requests.utils.quote(f"🌱 *Informe AgroVision AI*\n📍 {zona_nombre}\n{clima}\n\n{limpio}")
+            link_wa = f"https:{s}{s}wa.me{s}?text={texto_wa}"
     except Exception as e:
         clima = "Aviso del sistema"
         resultado = f"Ocurrio un detalle al procesar: {str(e)}"
     historial = json.load(open("historial.json")) if os.path.exists("historial.json") else []
-    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, clima=clima, zona_nombre=zona_nombre, resultado=resultado, texto_wa=texto_wa, historial=historial)
+    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
