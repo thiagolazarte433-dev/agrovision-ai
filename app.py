@@ -101,7 +101,7 @@ HTML = """
     <button type="submit" class="btn-main" onclick="this.innerText='⏳ Analizando planta...'">🔍 Analizar Cultivo</button>
   </form>
   {% if clima %}<div class="clima"><b>🌦️ Clima en {{zona_nombre}}:</b><br>{{clima}}</div><div class="res">{{resultado|safe}}</div>
-  <a class="btn-wa" href="https://wa.me{{texto_wa}}" target="_blank">📲 Compartir informe por WhatsApp</a>{% endif %}
+  <a class="btn-wa" href="https://wa.me/?text={{texto_wa}}" target="_blank">📲 Compartir informe por WhatsApp</a>{% endif %}
   {% if historial %}<div class="hist"><h3>📋 Ultimos analisis en el lote</h3>{% for h in historial %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b> ({{h.clima}})<br>{{h.resumen}}</div>{% endfor %}</div>{% endif %}
 </div>
 <script>
