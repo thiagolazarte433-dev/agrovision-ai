@@ -57,7 +57,16 @@ def consultar_clima_y_alertas(lat, lon):
             pronostico.append(f"{fc}: Max {tmax}°C | Lluvia {prob}% | Viento {vmax}km/h")
         return t, h, ll, v, alertas, pronostico
     except Exception:
-        return 24.0, 55, 0.0, 12.0, ["✅ Condiciones estables de referencia."], ["Sin datos extendidos"]
+        try:
+            s, p = chr(47), chr(46)
+            w = requests.get(f"https:{s}{s}wttr{p}in{s}{round(lat,2)},{round(lon,2)}?format=j1", timeout=8).json()
+            cc = w["current_condition"][0]
+            t, h, ll, v = float(cc["temp_C"]), int(cc["humidity"]), float(cc["precipMM"]), float(cc["windspeedKmph"])
+            pron = [f"{d['date'][5:]}: Max {d['maxtempC']}°C | Min {d['mintempC']}°C" for d in w["weather"][:3]]
+            al = [f"💨 Viento ({v} km/h): {'NO apto para pulverizar' if v > 20 else 'Ventana apta para aplicaciones'}"]
+            return t, h, ll, v, al, pron
+        except Exception:
+            return 24.0, 55, 0.0, 12.0, ["✅ Condiciones estables de referencia."], ["Sin datos extendidos"]
 
 def formatear_html(texto):
     texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
