@@ -277,6 +277,12 @@ map.on('click', e => {
     document.getElementById('infoLote').innerText = vertices.length >= 3 ? ('📐 Superficie: ' + ha.toFixed(2) + ' ha (' + vertices.length + ' vertices)') : ('📍 Vertice ' + vertices.length + ' marcado');
   } else { fijarPunto(e.latlng.lat, e.latlng.lng); }
 });
+const zonas = {{ zonas | tojson }};
+document.getElementById('zona').addEventListener('change', e => {
+  const z = zonas[e.target.value];
+  fijarPunto(z[1], z[2], '📍 ' + z[0]);
+  document.querySelector('input[type=hidden][name=zona]').value = e.target.value;
+});
 </script></body></html>
 """
 
