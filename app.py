@@ -73,6 +73,18 @@ def guardar_historial(zona, clima, resumen, lat, lon, sano):
     except Exception:
         pass
 
+def obtener_localidad_real(lat, lon):
+    s, p = chr(47), chr(46)
+    try:
+        url = f"https:{s}{s}nominatim{p}openstreetmap{p}org{s}reverse"
+        r = requests.get(url, params={"lat": lat, "lon": lon, "format": "json"}, headers={"User-Agent": "AgroApp/1.0"}, timeout=6).json()
+        a = r.get("address", {})
+        loc = a.get("town") or a.get("city") or a.get("village") or a.get("county") or ""
+        prov = a.get("state") or ""
+        return f"{loc}, {prov}".strip(", ")
+    except Exception:
+        return ""
+
 def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico):
     clave = obtener_clave()
     if not clave:
@@ -80,12 +92,14 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
     sup_txt = f"{hectareas} hectareas delimitadas" if float(hectareas or 0) > 0 else "punto satelital en lote"
+loc_real = obtener_localidad_real(lat, lon)
+    ubic_txt = f"{loc_real} ({zona_nombre})" if loc_real else zona_nombre
     prompt = (
         f"Actua como sistema de monitoreo satelital agricola (estilo Satellites on Fire) en Argentina. "
-        f"Coordenadas: {lat}, {lon} ({zona_nombre}). Superficie: {sup_txt}. "
+        f"Ubicacion geografica exacta: {ubic_txt} | Coordenadas: {lat}, {lon}. Superficie: {sup_txt}. "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. Pronostico: {pronostico}. "
         "Sin requerir foto de hoja, genera un INFORME SATELITAL REMOTO DEL LOTE evaluando riesgo fitosanitario y de estres para cultivos tipicos de esa coordenada en esta epoca. "
-        "PROHIBIDO saludar. Responde directo en 4 secciones:\n"
+        "PROHIBIDO saludar o inventar otro partido/ciudad. Maximo 180 palabras en total para que no se corte. Responde directo en 4 secciones breves:\n"
         "1. ZONA PRODUCTIVA Y CULTIVOS PROBABLES: Segun la coordenada geografica exacta.\n"
         "2. INDICE DE RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o presion de plagas.\n"
         "3. SECTORES A INSPECCIONAR: Que plagas o enfermedades monitorear prioritariamente en esas hectareas.\n"
