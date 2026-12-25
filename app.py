@@ -158,7 +158,12 @@ HTML = """
   {% endif %}
   <h3 class="sec-title">🛰️ Mapa Satelital de Anomalias en el Lote</h3>
   <div id="mapa"></div>
-  <div style="font-size:11px; color:#94a3b8; margin-top:6px;">🟢 Planta Sana | 🔴 Alerta Fitosanitaria (toca un punto para ver detalle)</div>
+  <div style="display:flex; gap:8px; margin-top:8px;">
+    <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:8px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote</button>
+    <button type="button" onclick="limpiarLote()" style="padding:8px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
+  </div>
+  <div id="infoLote" style="font-size:12px; color:#4ade80; font-weight:600; margin-top:6px;"></div>
+  <div style="font-size:11px; color:#94a3b8; margin-top:4px;">🟢 Planta Sana | 🔴 Alerta Fitosanitaria (toca un punto o dibuja el lote)</div>
   {% if historial %}<h3 class="sec-title">📋 Ultimos registros</h3>{% for h in historial[:5] %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b><br>{{h.resumen}}</div>{% endfor %}{% endif %}
 </div>
 <script>
@@ -183,7 +188,39 @@ function fijarPunto(lt, ln, texto){
   document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
 }
 pinActual.on('dragend', () => { const c = pinActual.getLatLng(); fijarPunto(c.lat, c.lng); });
-map.on('click', e => { fijarPunto(e.latlng.lat, e.latlng.lng); });
+let modoLote = false, vertices = [], poligono = null;
+function calcHectareas(pts){
+  if(pts.length < 3) return 0;
+  let area = 0;
+  const R = 6378137;
+  for(let i = 0; i < pts.length; i++){
+    let p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+    area += (p2.lng - p1.lng) * Math.PI / 180 * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180));
+  }
+  return Math.abs(area * R * R / 2) / 10000;
+}
+function toggleLote(){
+  modoLote = !modoLote;
+  const b = document.getElementById('btnLote');
+  b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote';
+  b.style.background = modoLote ? '#b45309' : '#065f46';
+}
+function limpiarLote(){
+  vertices = [];
+  if(poligono){ map.removeLayer(poligono); poligono = null; }
+  document.getElementById('infoLote').innerText = '';
+}
+map.on('click', e => {
+  if(modoLote){
+    vertices.push(e.latlng);
+    if(poligono) map.removeLayer(poligono);
+    poligono = L.polygon(vertices, {color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
+    const ha = calcHectareas(vertices);
+    document.getElementById('infoLote').innerText = vertices.length >= 3 ? ('📐 Superficie del lote: ' + ha.toFixed(2) + ' hectareas (' + vertices.length + ' vertices)') : ('📍 Vertice ' + vertices.length + ' marcado (toca al menos 3 esquinas)');
+  } else {
+    fijarPunto(e.latlng.lat, e.latlng.lng);
+  }
+});
 
 function usarGPS(){
   const b = document.getElementById('btnGps');
@@ -223,7 +260,9 @@ def home():
             es_sana = "PLANTA SANA" in limpio.upper()
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
             resultado = formatear_html(crudo)
-            texto_wa = requests.utils.quote(f"🌱 *Ficha AgroVision AI*\n📍 {zona_nombre}\n{clima}\n\n{limpio}")
+            p = chr(46)
+            url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
+            texto_wa = requests.utils.quote(f"🌱 *Parte Fitosanitario AgroVision AI*\n📍 {zona_nombre}\n🗺️ Ubicacion exacta: {url_gmaps}\n{clima}\n\n{limpio}")
             link_wa = f"https:{s}{s}wa.me{s}?text={texto_wa}"
     except Exception as e:
         clima = "Aviso del sistema"
