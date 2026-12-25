@@ -213,7 +213,15 @@ HTML = """
 <script>
 const latIni = {{lat_actual}}, lonIni = {{lon_actual}};
 const map = L.map('mapa').setView([latIni, lonIni], 15);
-L.tileLayer('{{url_sat}}', { attribution: 'Esri Satelite' }).addTo(map);
+const capaAltaRes = L.tileLayer('{{url_sat}}', { attribution: 'Alta Definicion' }).addTo(map);
+const capaNasaVivo = L.tileLayer('{{url_nasa_vivo}}', { attribution: 'NASA VIIRS Tiempo Real', maxNativeZoom: 9, maxZoom: 18 });
+const capaNdvi = L.tileLayer('{{url_nasa_ndvi}}', { attribution: 'NASA NDVI Vigor Vegetal', maxNativeZoom: 9, maxZoom: 18, opacity: 0.78 });
+L.control.layers({
+  "🛰️ Satelite Alta Def": capaAltaRes,
+  "🌍 Satelite HOY (NASA)": capaNasaVivo
+}, {
+  "🌿 Vigor Vegetal (NDVI)": capaNdvi
+}, {collapsed: false}).addTo(map);
 let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 const puntos = {{ historial | tojson }};
 puntos.forEach(p => {
@@ -269,7 +277,11 @@ def home():
     s, p = chr(47), chr(46)
     url_leaf_css = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}css"
     url_leaf_js = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}js"
+    from datetime import timedelta
+    ayer = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
     url_sat = f"https:{s}{s}server{p}arcgisonline{p}com{s}ArcGIS{s}rest{s}services{s}World_Imagery{s}MapServer{s}tile{s}" + "{z}/{y}/{x}"
+    url_nasa_vivo = f"https:{s}{s}gibs{p}earthdata{p}nasa{p}gov{s}wmts{s}epsg3857{s}best{s}VIIRS_SNPP_CorrectedReflectance_TrueColor{s}default{s}{ayer}{s}GoogleMapsCompatible_Level9{s}" + "{z}/{y}/{x}.jpg"
+    url_nasa_ndvi = f"https:{s}{s}gibs{p}earthdata{p}nasa{p}gov{s}wmts{s}epsg3857{s}best{s}MODIS_Terra_NDVI_8Day{s}default{s}default{s}GoogleMapsCompatible_Level9{s}" + "{z}/{y}/{x}.png"
     try:
         if request.method == "POST":
             lat_gps, lon_gps = request.form.get("lat"), request.form.get("lon")
@@ -299,7 +311,7 @@ def home():
         clima = "Aviso del sistema"
         resultado = f"Ocurrio un detalle al procesar: {str(e)}"
     historial = json.load(open("historial.json")) if os.path.exists("historial.json") else []
-    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, lat_actual=lat_actual, lon_actual=lon_actual, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial, url_leaf_css=url_leaf_css, url_leaf_js=url_leaf_js, url_sat=url_sat)
+    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, lat_actual=lat_actual, lon_actual=lon_actual, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial, url_leaf_css=url_leaf_css, url_leaf_js=url_leaf_js, url_sat=url_sat, url_nasa_vivo=url_nasa_vivo, url_nasa_ndvi=url_nasa_ndvi)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
