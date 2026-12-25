@@ -1,7 +1,8 @@
 import os, re, json, base64, io, requests
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from flask import Flask, request, render_template_string
 from PIL import Image, ImageOps
+from markupsafe import escape
 
 app = Flask(__name__)
 
@@ -26,13 +27,15 @@ def consultar_clima_y_alertas(lat, lon):
     params = {
         "latitude": round(lat, 2), "longitude": round(lon, 2),
         "current_weather": "true",
+        "current": "relative_humidity_2m,precipitation",
         "daily": "temperature_2m_max,precipitation_probability_max,windspeed_10m_max",
         "forecast_days": 3, "timezone": "auto"
     }
     try:
         r = requests.get(url, params=params, timeout=10).json()
         cw = r["current_weather"]
-        t, v, h, ll = cw["temperature"], cw["windspeed"], 60, 0.0
+        t, v = cw["temperature"], cw["windspeed"]
+        h, ll = r["current"]["relative_humidity_2m"], r["current"]["precipitation"]
         alertas = []
         if t >= 26:
             alertas.append("🕷️ Temperatura elevada: vigilar acaros/aranuela roja.")
@@ -54,8 +57,9 @@ def consultar_clima_y_alertas(lat, lon):
             al = [f"💨 Viento ({v} km/h): {'NO apto para pulverizar' if v > 20 else 'Ventana apta para aplicaciones'}"]
             return t, h, ll, v, al, pron
         except Exception:
-            return 24.0, 55, 0.0, 12.0, ["✅ Condiciones estables de referencia."], ["Sin datos extendidos"]
+            return None, None, None, None, ["⚠️ No se pudo consultar el clima. No decidas aplicaciones con este parte."], []
 def formatear_html(texto):
+    texto = str(escape(texto))
     texto = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', texto)
     texto = re.sub(r'\*(.*?)\*', r'<i>\1</i>', texto)
     return texto
@@ -64,7 +68,7 @@ def guardar_historial(zona, clima, resumen, lat, lon, sano):
     try:
         datos = json.load(open("historial.json")) if os.path.exists("historial.json") else []
         datos.insert(0, {
-            "fecha": datetime.now().strftime("%d/%m %H:%M"),
+            "fecha": datetime.now(timezone(timedelta(hours=-3))).strftime("%d/%m %H:%M"),
             "zona": zona, "clima": clima,
             "resumen": resumen[:115] + "...",
             "lat": lat, "lon": lon, "sano": sano
@@ -74,26 +78,14 @@ def guardar_historial(zona, clima, resumen, lat, lon, sano):
         pass
 
 def obtener_localidad_real(lat, lon):
-    s, p = chr(47), chr(46)
     try:
-        url = f"https:{s}{s}nominatim{p}openstreetmap{p}org{s}reverse"
-        r = requests.get(url, params={"lat": lat, "lon": lon, "format": "json"}, headers={"User-Agent": "AgroApp/1.0"}, timeout=6).json()
-        a = r.get("address", {})
-        loc = a.get("town") or a.get("city") or a.get("village") or a.get("county") or ""
-        prov = a.get("state") or ""
-        return f"{loc}, {prov}".strip(", ")
-    except Exception:
-        return ""
-
-def obtener_localidad_real(lat, lon):
-    s, p = chr(47), chr(46)
-    try:
-        url = f"https:{s}{s}api{p}bigdatacloud{p}net{s}data{s}reverse-geocode-client"
-        r = requests.get(url, params={"latitude": lat, "longitude": lon, "localityLanguage": "es"}, timeout=6).json()
-        loc = r.get("locality") or r.get("city") or ""
-        prov = r.get("principalSubdivision") or ""
-        pais = r.get("countryName") or ""
-        return f"{loc}, {prov}, {pais}".strip(", ")
+        url = "https://apis.datos.gob.ar/georef/api/ubicacion"
+        u = requests.get(url, params={"lat": lat, "lon": lon}, timeout=6).json()["ubicacion"]
+        depto, prov = u["departamento"]["nombre"], u["provincia"]["nombre"]
+        if not depto or not prov:
+            return ""
+        tipo = "Partido de" if prov == "Buenos Aires" else "Departamento"
+        return f"{tipo} {depto}, {prov}"
     except Exception:
         return ""
 
@@ -104,13 +96,14 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
     loc_real = obtener_localidad_real(lat, lon)
-    ubic_txt = loc_real if loc_real else zona_nombre
+    ubic_txt = loc_real if loc_real else "NO DETERMINADA (no nombres partido, ciudad ni provincia)"
     sup_txt = f"{hectareas} hectareas delimitadas" if float(hectareas or 0) > 0 else "punto satelital en lote"
     prompt = (
         f"Actua como sistema de monitoreo satelital agricola (estilo Satellites on Fire). "
         f"UBICACION EXACTA VERIFICADA: {ubic_txt} (Coordenadas: {lat}, {lon}). Superficie: {sup_txt}. "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. Pronostico: {pronostico}. "
         "PROHIBIDO inventar otra provincia o ciudad distinta a la UBICACION EXACTA VERIFICADA. "
+        "No recibis imagenes satelitales: no afirmes haber observado el lote; son estimaciones por zona y clima. "
         "PROHIBIDO saludar. Maximo 160 palabras en total para que no se corte. Responde directo en 4 secciones breves:\n"
         "1. ZONA Y CULTIVOS PROBABLES: Usa la ubicacion verificada y los cultivos reales de esa zona.\n"
         "2. RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o plagas.\n"
@@ -289,8 +282,9 @@ map.on('click', e => {
 
 @app.route("/", methods=["GET", "POST"])
 def home():
-    from datetime import timedelta
     zona_sel = request.form.get("zona", "mdp")
+    if zona_sel not in ZONAS:
+        zona_sel = "mdp"
     clima = resultado = zona_nombre = link_wa = None
     alertas, pronostico = [], []
     lat_actual, lon_actual = ZONAS[zona_sel][1], ZONAS[zona_sel][2]
@@ -310,7 +304,9 @@ def home():
                 zona_nombre, lat, lon = ZONAS[zona_sel]
             lat_actual, lon_actual = lat, lon
             t, h, ll, v, alertas, pronostico = consultar_clima_y_alertas(lat, lon)
-            clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h"
+            clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h" if t is not None else "Clima no disponible"
+            if t is None:
+                t = h = ll = v = "sin dato"
             modo_sat = request.form.get("modo_sat") == "1"
             hectareas = request.form.get("hectareas", "0")
             if modo_sat:
@@ -320,21 +316,18 @@ def home():
             else:
                 crudo = "Selecciona una foto o usa el boton azul de Escaneo Satelital."
             limpio = crudo.replace("*", "")
-            es_sana = ("PLANTA SANA" in limpio.upper()) or ("BAJO" in limpio.upper() and modo_sat)
+            es_sana = ("PLANTA SANA" in limpio.upper()) or (modo_sat and re.search(r"NIVEL\W*(DE RIESGO\W*)?BAJO", limpio.upper()) is not None)
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
             resultado = formatear_html(crudo)
             url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
-            texto_wa = requests.utils.quote(f"🌱 *Parte AgroVision AI*
-📍 {zona_nombre}
-🗺️ Mapa: {url_gmaps}
-{clima}
-
-{limpio}")
+            texto_wa = requests.utils.quote(f"🌱 *Parte AgroVision AI*\n📍 {zona_nombre}\n🗺️ Mapa: {url_gmaps}\n{clima}\n\n{limpio}")
             link_wa = f"https:{s}{s}wa.me{s}?text={texto_wa}"
     except Exception as e:
         clima = "Aviso del sistema"
         resultado = f"Ocurrio un detalle al procesar: {str(e)}"
-    historial = json.load(open("historial.json")) if os.path.exists("historial.json") else []
+    historial = []
+    if os.environ.get("MOSTRAR_HISTORIAL") == "1" and os.path.exists("historial.json"):
+        historial = json.load(open("historial.json"))
     return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, lat_actual=lat_actual, lon_actual=lon_actual, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial, url_leaf_css=url_leaf_css, url_leaf_js=url_leaf_js, url_sat=url_sat, url_nasa_vivo=url_nasa_vivo, url_nasa_ndvi=url_nasa_ndvi)
 
 if __name__ == "__main__":
