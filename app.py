@@ -186,6 +186,10 @@ map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poli
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
     <input type="hidden" name="lat" id="lat" value="{{lat_actual}}"><input type="hidden" name="lon" id="lon" value="{{lon_actual}}">
     <button type="button" class="btn-gps" id="btnGps" onclick="usarGPS()">🛰️ Usar mi ubicacion GPS exacta</button>
+    <div style="display:flex; gap:6px; margin-top:8px;">
+      <input type="text" id="coordManual" placeholder="O escribi lat, lon (ej: -38.0150, -57.7450)" style="flex:1; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:12px;">
+      <button type="button" onclick="aplicarManual()" style="padding:0 14px; background:#334155; color:#93c5fd; border:1px solid #3b82f6; border-radius:8px; font-weight:600; font-size:12px;">📍 Fijar</button>
+    </div>
     <label>📸 Foto de la hoja o planta:</label>
     <input type="file" name="foto" accept="image/*" required>
     <button type="submit" class="btn-main">🔍 Identificar y Diagnosticar</button>
@@ -241,6 +245,8 @@ function fijarPunto(lt, ln, texto){
   pinActual.setLatLng([lt, ln]);
   map.setView([lt, ln], 18);
   document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
+  if(document.getElementById('coordManual')) document.getElementById('coordManual').value = lt + ', ' + ln;
+  if(document.getElementById('busqCoord')) document.getElementById('busqCoord').value = lt + ', ' + ln;
 }
 pinActual.on('dragend', () => { const c = pinActual.getLatLng(); fijarPunto(c.lat, c.lng); });
 let modoLote = false, vertices = [], poligono = null;
@@ -284,6 +290,13 @@ map.on('click', e => {
   }
 });
 
+function aplicarManual(){
+  const val = document.getElementById('coordManual').value.split(',');
+  if(val.length === 2){
+    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
+    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada manual fijada');
+  }
+}
 function usarGPS(){
   const b = document.getElementById('btnGps');
   if(!navigator.geolocation){ b.innerText='GPS no disponible'; return; }
