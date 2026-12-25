@@ -178,7 +178,7 @@ HTML = """
   #mapa { height: 250px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; margin-top: 8px; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
 </style></head><body><div class="card">
-  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo Satelital de Lotes + Enciclopedia Botanica</p>
+  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo Satelital NASA + NDVI en Vivo (v2.5)</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
@@ -224,7 +224,7 @@ HTML = """
 </div>
 <script>
 const latIni = {{lat_actual}}, lonIni = {{lon_actual}};
-const map = L.map('mapa').setView([latIni, lonIni], 13);
+const map = L.map('mapa').setView([latIni, lonIni], 12);
 
 const capaAltaRes = L.tileLayer('{{url_sat}}', { attribution: 'Esri Alta Def' }).addTo(map);
 const capaNasaVivo = L.tileLayer('{{url_nasa_vivo}}', { attribution: 'NASA VIIRS HOY', maxNativeZoom: 9, maxZoom: 18 });
@@ -251,7 +251,7 @@ function fijarPunto(lt, ln, texto){
   document.getElementById('lat').value = lt; document.getElementById('lon').value = ln;
   document.getElementById('latSat').value = lt; document.getElementById('lonSat').value = ln;
   document.getElementById('coordManual').value = lt + ', ' + ln; document.getElementById('busqCoord').value = lt + ', ' + ln;
-  pinActual.setLatLng([lt, ln]); map.setView([lt, ln], 14);
+  pinActual.setLatLng([lt, ln]); map.setView([lt, ln], 13);
   document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
 }
 pinActual.on('dragend', () => { const c = pinActual.getLatLng(); fijarPunto(c.lat, c.lng); });
