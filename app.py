@@ -73,6 +73,37 @@ def guardar_historial(zona, clima, resumen, lat, lon, sano):
     except Exception:
         pass
 
+def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico):
+    clave = obtener_clave()
+    if not clave:
+        return "Error: Falta configurar GROQ_API_KEY."
+    s, p = chr(47), chr(46)
+    url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
+    sup_txt = f"{hectareas} hectareas delimitadas" if float(hectareas or 0) > 0 else "radio de lote puntual"
+    prompt = (
+        f"Actua como sistema de monitoreo satelital agricola (estilo Satellites on Fire) en Argentina. "
+        f"Coordenadas: {lat}, {lon} ({zona_nombre}). Superficie: {sup_txt}. "
+        f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. Pronostico: {pronostico}. "
+        "Sin requerir foto de hoja, genera un INFORME SATELITAL REMOTO DEL LOTE evaluando el riesgo fitosanitario y de estres para cultivos tipicos de esa coordenada en esta epoca. "
+        "PROHIBIDO saludar. Responde directo en 4 secciones:
+"
+        "1. ZONA PRODUCTIVA Y CULTIVOS PROBABLES: Segun la coordenada geografica exacta.
+"
+        "2. INDICE DE RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o presion de plagas/hongos.
+"
+        "3. SECTORES A INSPECCIONAR: Que plagas o enfermedades monitorear prioritariamente en esas hectareas.
+"
+        "4. VENTANA OPERATIVA: Recomendacion de pulverizacion o riego segun el viento y pronostico."
+    )
+    payload = {
+        "model": "qwen/qwen3.8-27b", "max_tokens": 600, "temperature": 0.2,
+        "messages": [{"role": "user", "content": prompt}]
+    }
+    resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload, timeout=40)
+    if resp.status_code != 200:
+        return f"Error de IA ({resp.status_code}): {resp.text}"
+    return resp.json()["choices"][0]["message"]["content"]
+
 def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     clave = obtener_clave()
     if not clave:
@@ -120,6 +151,13 @@ HTML = """
 <link rel="stylesheet" href="{{url_leaf_css}}"/>
 <script src="{{url_leaf_js}}">let modoLote=false,vertices=[],poligono=null;
 function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
+function irACoord(){
+  const val = document.getElementById('busqCoord').value.split(',');
+  if(val.length === 2){
+    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
+    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
+  }
+}
 function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
 function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
 map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
@@ -162,7 +200,19 @@ map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poli
   <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir ficha por WhatsApp</a>
   {% endif %}
   <h3 class="sec-title">🛰️ Mapa Satelital de Anomalias en el Lote</h3>
+  <div style="display:flex; gap:6px; margin-bottom:8px;">
+    <input type="text" id="busqCoord" placeholder="Ej: -38.0150, -57.7450" style="flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:12px;">
+    <button type="button" onclick="irACoord()" style="padding:8px 12px; background:#3b82f6; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:12px;">🔎 Ir</button>
+  </div>
   <div id="mapa"></div><div style="display:flex;gap:8px;margin-top:8px;"><button type="button" id="btnLote" onclick="toggleLote()" style="flex:1;padding:8px;background:#065f46;color:#6ee7b7;border:1px solid #10b981;border-radius:8px;font-weight:600;font-size:12px;">✏️ Delimitar Lote</button><button type="button" onclick="limpiarLote()" style="padding:8px 12px;background:#334155;color:#cbd5e1;border:none;border-radius:8px;font-size:12px;">🗑️ Borrar</button></div><div id="infoLote" style="font-size:12px;color:#4ade80;font-weight:600;margin-top:6px;"></div>
+  <form method="POST" style="margin-top:8px;">
+    <input type="hidden" name="modo_sat" value="1">
+    <input type="hidden" name="zona" value="{{zona_sel}}">
+    <input type="hidden" name="lat" id="latSat" value="{{lat_actual}}">
+    <input type="hidden" name="lon" id="lonSat" value="{{lon_actual}}">
+    <input type="hidden" name="hectareas" id="haSat" value="0">
+    <button type="submit" style="width:100%; padding:11px; background:#0284c7; color:#fff; border:none; border-radius:8px; font-weight:700; font-size:13px;">🛰️ Escanear Lote por Satelite (Sin Foto)</button>
+  </form>
   <div style="display:flex; gap:8px; margin-top:8px;">
     <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:8px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote</button>
     <button type="button" onclick="limpiarLote()" style="padding:8px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
@@ -186,8 +236,8 @@ puntos.forEach(p => {
 let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 function fijarPunto(lt, ln, texto){
   lt = parseFloat(lt).toFixed(6); ln = parseFloat(ln).toFixed(6);
-  document.getElementById('lat').value = lt;
-  document.getElementById('lon').value = ln;
+  document.getElementById('lat').value = lt; if(document.getElementById('latSat')) document.getElementById('latSat').value = lt;
+  document.getElementById('lon').value = ln; if(document.getElementById('lonSat')) document.getElementById('lonSat').value = ln;
   pinActual.setLatLng([lt, ln]);
   map.setView([lt, ln], 18);
   document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
@@ -203,6 +253,13 @@ function calcHectareas(pts){
     area += (p2.lng - p1.lng) * Math.PI / 180 * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180));
   }
   return Math.abs(area * R * R / 2) / 10000;
+}
+function irACoord(){
+  const val = document.getElementById('busqCoord').value.split(',');
+  if(val.length === 2){
+    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
+    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
+  }
 }
 function toggleLote(){
   modoLote = !modoLote;
@@ -220,7 +277,7 @@ map.on('click', e => {
     vertices.push(e.latlng);
     if(poligono) map.removeLayer(poligono);
     poligono = L.polygon(vertices, {color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
-    const ha = calcHectareas(vertices);
+    const ha = calcHectareas(vertices); if(document.getElementById('haSat')) document.getElementById('haSat').value = ha.toFixed(2);
     document.getElementById('infoLote').innerText = vertices.length >= 3 ? ('📐 Superficie del lote: ' + ha.toFixed(2) + ' hectareas (' + vertices.length + ' vertices)') : ('📍 Vertice ' + vertices.length + ' marcado (toca al menos 3 esquinas)');
   } else {
     fijarPunto(e.latlng.lat, e.latlng.lng);
@@ -239,6 +296,13 @@ function usarGPS(){
 }
 let modoLote=false,vertices=[],poligono=null;
 function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
+function irACoord(){
+  const val = document.getElementById('busqCoord').value.split(',');
+  if(val.length === 2){
+    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
+    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
+  }
+}
 function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
 function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
 map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
@@ -256,7 +320,8 @@ def home():
     url_leaf_js = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}js"
     url_sat = f"https:{s}{s}server{p}arcgisonline{p}com{s}ArcGIS{s}rest{s}services{s}World_Imagery{s}MapServer{s}tile{s}" + "{z}/{y}/{x}"
     try:
-        if request.method == "POST" and "foto" in request.files:
+        if request.method == "POST":
+            modo_sat = request.form.get("modo_sat") == "1"
             lat_gps, lon_gps = request.form.get("lat"), request.form.get("lon")
             if lat_gps and lon_gps:
                 zona_nombre, lat, lon = f"Lote GPS ({lat_gps}, {lon_gps})", float(lat_gps), float(lon_gps)
@@ -265,7 +330,11 @@ def home():
             lat_actual, lon_actual = lat, lon
             t, h, ll, v, alertas, pronostico = consultar_clima_y_alertas(lat, lon)
             clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h"
-            crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll, v)
+            hectareas = request.form.get("hectareas", "0")
+            if modo_sat:
+                crudo = analizar_lote_satelital(zona_nombre, lat, lon, hectareas, t, h, ll, v, pronostico)
+            else:
+                crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll, v)
             limpio = crudo.replace("*", "")
             es_sana = "PLANTA SANA" in limpio.upper()
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
