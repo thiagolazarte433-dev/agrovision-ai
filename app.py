@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, request, render_template_string
 from PIL import Image, ImageOps
 from markupsafe import escape
+from expertos import prompt_foto, prompt_lote
+from riesgo import alerta_tizon
 
 app = Flask(__name__)
 
@@ -20,6 +22,14 @@ def obtener_clave():
                 if line.startswith("GROQ_API_KEY="):
                     return line.strip().split("=", 1)[1].strip('"')
     return os.environ.get("GROQ_API_KEY", "").strip().strip(chr(34)).strip(chr(39))
+
+def leer_env(nombre):
+    if os.path.exists(".env"):
+        with open(".env") as f:
+            for line in f:
+                if line.startswith(nombre + "="):
+                    return line.strip().split("=", 1)[1].strip().strip(chr(34)).strip(chr(39))
+    return os.environ.get(nombre, "").strip()
 
 def consultar_clima_y_alertas(lat, lon):
     s, p = chr(47), chr(46)
@@ -106,10 +116,11 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
         "No recibis imagenes satelitales: no afirmes haber observado el lote; son estimaciones por zona y clima. "
         "PROHIBIDO saludar. Maximo 160 palabras en total para que no se corte. Responde directo en 4 secciones breves:\n"
         "1. ZONA Y CULTIVOS PROBABLES: Usa la ubicacion verificada y los cultivos reales de esa zona.\n"
-        "2. RIESGO CLIMATICO ESTIMADO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o plagas.\n"
+        "2. RIESGO CLIMATICO ESTIMADO: Nivel (BAJO / MEDIO / ALTO) segun el clima. El cultivo es desconocido: no digas que temperatura o humedad son optimas.\n"
         "3. SECTORES A INSPECCIONAR: Plagas o enfermedades prioritarias a revisar.\n"
-        "4. VENTANA OPERATIVA: Recomendacion de pulverizacion o riego segun el viento y pronostico."
+        "4. VENTANA OPERATIVA: Segun el viento actual y el pronostico diario. NO des horarios ni horas del dia: no tenes datos horarios. No recomiendas productos."
     )
+    prompt = prompt_lote(request.form.get("cultivo"), ubic_txt, lat, lon, sup_txt, temp, hum, lluvia, viento, pronostico)
     payload = {"model": "qwen/qwen3.8-27b", "max_tokens": 650, "temperature": 0.1, "messages": [{"role": "user", "content": prompt}]}
     resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload, timeout=40)
     return resp.json()["choices"][0]["message"]["content"] if resp.status_code == 200 else f"Error IA ({resp.status_code}): {resp.text}"
@@ -134,6 +145,7 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
         "Responde breve, sin saludar: 1. Cultivo. 2. Diagnostico probable y alternativa. "
         "3. Sintomas visibles. 4. Que revisar en el lote y cuando consultar a un agronomo."
     )
+    prompt = prompt_foto(request.form.get("cultivo"), zona_nombre, temp, hum, lluvia, viento)
     payload = {
         "model": "qwen/qwen3.8-27b", "max_tokens": 750, "temperature": 0.1,
         "messages": [{"role": "user", "content": [
@@ -166,8 +178,8 @@ HTML = """
   .sec-title { font-size: 15px; color: #94a3b8; margin: 22px 0 10px 0; border-top: 1px solid #334155; padding-top: 14px; }
   #mapa { height: 250px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; margin-top: 8px; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
-.leaflet-control-layers label{color:#0f172a;margin:0}</style></head><body><div class="card">
-  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo de papa: foto, clima y mapa</p>
+.leaflet-control-layers label{color:#0f172a;margin:0}div:has(> #fechaHls){display:none}</style></head><body><div class="card">
+  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo de cultivos: foto, clima y mapa</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
@@ -179,7 +191,8 @@ HTML = """
     </div>
     <label>📸 Foto de la hoja o planta (no hace falta para estimar riesgo):</label>
     <input type="file" name="foto" accept="image/*" required>
-    <button type="submit" class="btn-main">🔍 Analizar foto de papa</button>
+<label>Cultivo:</label><select name="cultivo">{% for k in ["papa","maiz","trigo"] %}<option value="{{k}}" {% if request.form.get("cultivo")==k %}selected{% endif %}>{{k|capitalize}}</option>{% endfor %}</select>
+    <button type="submit" class="btn-main">🔍 Analizar foto</button>
   </form>
   {% if clima %}
   <div class="clima">
@@ -190,12 +203,13 @@ HTML = """
   <div class="res">{{resultado|safe}}</div>
   <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir parte + ubicacion por WhatsApp</a>
   {% endif %}
-  <h3 class="sec-title">🛰️ Mapa Satelital de Lotes y Anomalias</h3>
+  <h3 class="sec-title">🛰️ Mapa de lotes (imagen satelital)</h3>
   <div style="display:flex; gap:6px;">
     <input type="text" id="busqCoord" placeholder="Ir a coordenadas: -38.0150, -57.7450" style="margin-top:0;">
     <button type="button" onclick="aplicarManual('busqCoord')" style="padding:0 14px; background:#3b82f6; color:#fff; border:none; border-radius:10px; font-weight:600; font-size:12px;">🔎 Ir</button>
   </div>
   <div id="mapa"></div>
+  <div style="font-size:12px; color:#94a3b8; margin-top:6px;">🌍 Fecha Sentinel-2: <input type="date" id="fechaHls" style="width:auto; padding:6px; margin-top:0;"> (elegi la capa con el boton de capas del mapa)</div>
   <div style="display:flex; gap:8px; margin-top:8px;">
     <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:9px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote (Hectareas)</button>
     <button type="button" onclick="limpiarLote()" style="padding:9px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
@@ -207,6 +221,7 @@ HTML = """
     <input type="hidden" name="lat" id="latSat" value="{{lat_actual}}">
     <input type="hidden" name="lon" id="lonSat" value="{{lon_actual}}">
     <input type="hidden" name="hectareas" id="haSat" value="0">
+<label>Cultivo:</label><select name="cultivo">{% for k in ["papa","maiz","trigo"] %}<option value="{{k}}" {% if request.form.get("cultivo")==k %}selected{% endif %}>{{k|capitalize}}</option>{% endfor %}</select>
     <button type="submit" class="btn-sat">🛰️ Estimar riesgo por zona y clima</button>
   </form>
   {% if historial %}<h3 class="sec-title">📋 Ultimos registros</h3>{% for h in historial[:5] %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b><br>{{h.resumen}}</div>{% endfor %}{% endif %}
@@ -219,12 +234,28 @@ const capaAltaRes = L.tileLayer('{{url_sat}}', { attribution: 'Esri Alta Def' })
 const capaNasaVivo = L.tileLayer('{{url_nasa_vivo}}', { attribution: 'NASA VIIRS HOY', maxNativeZoom: 9, maxZoom: 18 });
 const capaNdvi = L.tileLayer('{{url_nasa_ndvi}}', { attribution: 'NASA NDVI Vigor', maxNativeZoom: 9, maxZoom: 18, opacity: 0.45 });
 
-L.control.layers({
+const urlHls = '{{url_hls}}';
+function fechaAtras(d){ return new Date(Date.now() - d * 864e5).toISOString().slice(0, 10); }
+const capaHls = L.tileLayer(urlHls.replace('{fecha}', fechaAtras(4)), { attribution: 'NASA GIBS - HLS Sentinel-2 (30 m)', maxNativeZoom: 12, maxZoom: 18 });
+const inFecha = document.getElementById('fechaHls');
+inFecha.value = fechaAtras(4); inFecha.max = fechaAtras(0);
+inFecha.addEventListener('change', () => { if(inFecha.value){ capaHls.setUrl(urlHls.replace('{fecha}', inFecha.value)); } });
+const ctlCapas = L.control.layers({
   "🛰️ Satelite Alta Def": capaAltaRes,
-  "🌍 Satelite HOY (NASA)": capaNasaVivo
 }, {
   "🌿 Vigor Vegetal (NDVI)": capaNdvi
 }, {collapsed: true}).addTo(map);
+const shId = '{{sh_id}}';
+if(shId){
+  const shUrl = 'https://sh.dataspace.copernicus.eu/ogc/wms/' + shId;
+  const shTime = fechaAtras(30) + '/' + fechaAtras(0);
+  const crearSh = (capa) => L.tileLayer.wms(shUrl, { layers: capa, format: 'image/png', maxcc: 30, time: shTime, priority: 'mostRecent', maxZoom: 18, attribution: 'Copernicus Sentinel-2 (CDSE)' });
+  const capaSh = crearSh('{{sh_layer}}');
+  ctlCapas.addBaseLayer(capaSh, '🛰️ Sentinel-2 10 m (ultimos 30 dias)');
+  const shNdvi = '{{sh_ndvi}}';
+  if(shNdvi){ ctlCapas.addBaseLayer(crearSh(shNdvi), '🌿 Vigor 10 m (NDVI Sentinel-2)'); }
+  map.removeLayer(capaAltaRes); capaSh.addTo(map);
+}
 
 let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 const puntos = {{ historial | tojson }};
@@ -263,6 +294,7 @@ function calcHectareas(pts){
   for(let i = 0; i < pts.length; i++){ let p1 = pts[i], p2 = pts[(i + 1) % pts.length]; area += (p2.lng - p1.lng) * Math.PI / 180 * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180)); }
   return Math.abs(area * R * R / 2) / 10000;
 }
+function abrirSentinel(){ const c = pinActual.getLatLng(); window.open('https://browser.dataspace.copernicus.eu/?zoom=14&lat=' + c.lat.toFixed(5) + '&lng=' + c.lng.toFixed(5) + '&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&date=latest', '_blank'); }
 function toggleLote(){ modoLote = !modoLote; const b = document.getElementById('btnLote'); b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote (Hectareas)'; b.style.background = modoLote ? '#b45309' : '#065f46'; }
 function limpiarLote(){ vertices = []; if(poligono){ map.removeLayer(poligono); poligono = null; } document.getElementById('infoLote').innerText = ''; document.getElementById('haSat').value = '0'; }
 map.on('click', e => {
@@ -292,6 +324,7 @@ def home():
     lat_actual, lon_actual = ZONAS[zona_sel][1], ZONAS[zona_sel][2]
     s, p = chr(47), chr(46)
     ayer = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
+    url_hls = f"https:{chr(47)}{chr(47)}gibs{chr(46)}earthdata{chr(46)}nasa{chr(46)}gov{chr(47)}wmts{chr(47)}epsg3857{chr(47)}best{chr(47)}HLS_S30_Nadir_BRDF_Adjusted_Reflectance{chr(47)}default{chr(47)}" + "{fecha}" + f"{chr(47)}GoogleMapsCompatible_Level12{chr(47)}" + "{z}/{y}/{x}.png"
     url_leaf_css = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}css"
     url_leaf_js = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}js"
     url_sat = f"https:{s}{s}server{p}arcgisonline{p}com{s}ArcGIS{s}rest{s}services{s}World_Imagery{s}MapServer{s}tile{s}" + "{z}/{y}/{x}"
@@ -306,6 +339,7 @@ def home():
                 zona_nombre, lat, lon = ZONAS[zona_sel]
             lat_actual, lon_actual = lat, lon
             t, h, ll, v, alertas, pronostico = consultar_clima_y_alertas(lat, lon)
+            alertas = alertas + ([alerta_tizon(lat, lon)] if request.form.get("cultivo", "papa") == "papa" else [])
             clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h" if t is not None else "Clima no disponible"
             if t is None:
                 t = h = ll = v = "sin dato"
@@ -330,7 +364,7 @@ def home():
     historial = []
     if os.environ.get("MOSTRAR_HISTORIAL") == "1" and os.path.exists("historial.json"):
         historial = json.load(open("historial.json"))
-    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, lat_actual=lat_actual, lon_actual=lon_actual, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial, url_leaf_css=url_leaf_css, url_leaf_js=url_leaf_js, url_sat=url_sat, url_nasa_vivo=url_nasa_vivo, url_nasa_ndvi=url_nasa_ndvi)
+    return render_template_string(HTML, zonas=ZONAS, zona_sel=zona_sel, lat_actual=lat_actual, lon_actual=lon_actual, clima=clima, pronostico=pronostico, alertas=alertas, zona_nombre=zona_nombre, resultado=resultado, link_wa=link_wa, historial=historial, url_leaf_css=url_leaf_css, url_leaf_js=url_leaf_js, url_sat=url_sat, url_nasa_vivo=url_nasa_vivo, url_nasa_ndvi=url_nasa_ndvi, url_hls=url_hls, sh_id=leer_env("SENTINEL_INSTANCE_ID"), sh_layer=leer_env("SENTINEL_LAYER") or "TRUE_COLOR", sh_ndvi=leer_env("SENTINEL_NDVI"))
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
