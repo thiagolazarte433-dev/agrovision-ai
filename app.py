@@ -170,7 +170,7 @@ HTML = """
   .sec-title { font-size: 15px; color: #94a3b8; margin: 22px 0 10px 0; border-top: 1px solid #334155; padding-top: 14px; }
   #mapa { height: 250px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; margin-top: 8px; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
-</style></head><body><div class="card">
+.leaflet-control-layers label{color:#0f172a;margin:0}</style></head><body><div class="card">
   <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo Satelital NASA + NDVI en Vivo (v2.5)</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
@@ -221,14 +221,14 @@ const map = L.map('mapa').setView([latIni, lonIni], 12);
 
 const capaAltaRes = L.tileLayer('{{url_sat}}', { attribution: 'Esri Alta Def' }).addTo(map);
 const capaNasaVivo = L.tileLayer('{{url_nasa_vivo}}', { attribution: 'NASA VIIRS HOY', maxNativeZoom: 9, maxZoom: 18 });
-const capaNdvi = L.tileLayer('{{url_nasa_ndvi}}', { attribution: 'NASA NDVI Vigor', maxNativeZoom: 9, maxZoom: 18, opacity: 0.78 });
+const capaNdvi = L.tileLayer('{{url_nasa_ndvi}}', { attribution: 'NASA NDVI Vigor', maxNativeZoom: 9, maxZoom: 18, opacity: 0.45 });
 
 L.control.layers({
   "🛰️ Satelite Alta Def": capaAltaRes,
   "🌍 Satelite HOY (NASA)": capaNasaVivo
 }, {
   "🌿 Vigor Vegetal (NDVI)": capaNdvi
-}, {collapsed: false}).addTo(map);
+}, {collapsed: true}).addTo(map);
 
 let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 const puntos = {{ historial | tojson }};
@@ -293,7 +293,7 @@ def home():
     url_leaf_css = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}css"
     url_leaf_js = f"https:{s}{s}unpkg{p}com{s}leaflet@1{p}9{p}4{s}dist{s}leaflet{p}js"
     url_sat = f"https:{s}{s}server{p}arcgisonline{p}com{s}ArcGIS{s}rest{s}services{s}World_Imagery{s}MapServer{s}tile{s}" + "{z}/{y}/{x}"
-    url_nasa_vivo = f"https:{s}{s}gibs{p}earthdata{p}nasa{p}gov{s}wmts{s}epsg3857{s}best{s}VIIRS_SNPP_CorrectedReflectance_TrueColor{s}default{s}{ayer}{s}GoogleMapsCompatible_Level9{s}" + "{z}/{y}/{x}.jpg"
+    url_nasa_vivo = f"https:{s}{s}gibs{p}earthdata{p}nasa{p}gov{s}wmts{s}epsg3857{s}best{s}VIIRS_NOAA20_CorrectedReflectance_TrueColor{s}default{s}{ayer}{s}GoogleMapsCompatible_Level9{s}" + "{z}/{y}/{x}.jpg"
     url_nasa_ndvi = f"https:{s}{s}gibs{p}earthdata{p}nasa{p}gov{s}wmts{s}epsg3857{s}best{s}MODIS_Terra_NDVI_8Day{s}default{s}default{s}GoogleMapsCompatible_Level9{s}" + "{z}/{y}/{x}.png"
     try:
         if request.method == "POST":
