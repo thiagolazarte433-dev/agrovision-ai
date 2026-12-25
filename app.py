@@ -118,7 +118,12 @@ HTML = """
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AgroVision AI</title>
 <link rel="stylesheet" href="{{url_leaf_css}}"/>
-<script src="{{url_leaf_js}}"></script>
+<script src="{{url_leaf_js}}">let modoLote=false,vertices=[],poligono=null;
+function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
+function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
+function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
+map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
+</script>
 <style>
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
   .card { max-width: 480px; margin: auto; background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
@@ -157,7 +162,7 @@ HTML = """
   <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir ficha por WhatsApp</a>
   {% endif %}
   <h3 class="sec-title">🛰️ Mapa Satelital de Anomalias en el Lote</h3>
-  <div id="mapa"></div>
+  <div id="mapa"></div><div style="display:flex;gap:8px;margin-top:8px;"><button type="button" id="btnLote" onclick="toggleLote()" style="flex:1;padding:8px;background:#065f46;color:#6ee7b7;border:1px solid #10b981;border-radius:8px;font-weight:600;font-size:12px;">✏️ Delimitar Lote</button><button type="button" onclick="limpiarLote()" style="padding:8px 12px;background:#334155;color:#cbd5e1;border:none;border-radius:8px;font-size:12px;">🗑️ Borrar</button></div><div id="infoLote" style="font-size:12px;color:#4ade80;font-weight:600;margin-top:6px;"></div>
   <div style="display:flex; gap:8px; margin-top:8px;">
     <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:8px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote</button>
     <button type="button" onclick="limpiarLote()" style="padding:8px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
@@ -232,6 +237,11 @@ function usarGPS(){
   }, ()=>{ b.innerText='⚠️ Activa la Ubicacion del celular o toca el mapa'; },
   {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
 }
+let modoLote=false,vertices=[],poligono=null;
+function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
+function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
+function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
+map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
 </script></body></html>
 """
 
@@ -260,6 +270,8 @@ def home():
             es_sana = "PLANTA SANA" in limpio.upper()
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
             resultado = formatear_html(crudo)
+            p = chr(46)
+            url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
             p = chr(46)
             url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
             texto_wa = requests.utils.quote(f"🌱 *Parte Fitosanitario AgroVision AI*\n📍 {zona_nombre}\n🗺️ Ubicacion exacta: {url_gmaps}\n{clima}\n\n{limpio}")
