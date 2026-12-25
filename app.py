@@ -106,7 +106,7 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
         "No recibis imagenes satelitales: no afirmes haber observado el lote; son estimaciones por zona y clima. "
         "PROHIBIDO saludar. Maximo 160 palabras en total para que no se corte. Responde directo en 4 secciones breves:\n"
         "1. ZONA Y CULTIVOS PROBABLES: Usa la ubicacion verificada y los cultivos reales de esa zona.\n"
-        "2. RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o plagas.\n"
+        "2. RIESGO CLIMATICO ESTIMADO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o plagas.\n"
         "3. SECTORES A INSPECCIONAR: Plagas o enfermedades prioritarias a revisar.\n"
         "4. VENTANA OPERATIVA: Recomendacion de pulverizacion o riego segun el viento y pronostico."
     )
@@ -126,17 +126,13 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     img.save(buf, format="JPEG", quality=88)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
     prompt = (
-        f"Actua como botanico taxonomista y fitopatologo experto en Argentina ({zona_nombre}). "
+        f"Actua como fitopatologo especializado en papa en Argentina ({zona_nombre}). "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. "
-        "PROTOCOLO DE PRECISION EXTREMA: 1) Enfocate en la planta PRINCIPAL del centro. "
-        "2) Aplica clave dicotomica de manual (tamano de hoja, textura coriacea vs herbacea, apice redondeado en Buxus vs agudo en Ligustrum, porte). "
-        "3) Evalua sanidad: si el follaje esta verde e integro, responde PLANTA SANA. Si hay dano, diferencia hongos, bacterias, virus, acaros, insectos o carencias. "
-        "PROHIBIDO saludar. Responde directo con estas 5 secciones:\n"
-        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico, Familia y Rasgo clave.\n"
-        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos.\n"
-        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).\n"
-        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa.\n"
-        "5. MANEJO Y CLIMA: Accion recomendada segun el clima actual."
+        "Tu prioridad es detectar tizon tardio (Phytophthora infestans), sin descartar tizon temprano, otras plagas o carencias. "
+        "Si no es papa o la foto no alcanza, decilo y no fuerces un diagnostico. "
+        "El clima solo no confirma una enfermedad. Escribi PLANTA SANA unicamente si es papa, se ve bien y no hay danos; si no, no uses esa frase. "
+        "Responde breve, sin saludar: 1. Cultivo. 2. Diagnostico probable y alternativa. "
+        "3. Sintomas visibles. 4. Que revisar en el lote y cuando consultar a un agronomo."
     )
     payload = {
         "model": "qwen/qwen3.8-27b", "max_tokens": 750, "temperature": 0.1,
@@ -171,7 +167,7 @@ HTML = """
   #mapa { height: 250px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; margin-top: 8px; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
 .leaflet-control-layers label{color:#0f172a;margin:0}</style></head><body><div class="card">
-  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo Satelital NASA + NDVI en Vivo (v2.5)</p>
+  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo de papa: foto, clima y mapa</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
@@ -181,9 +177,9 @@ HTML = """
       <input type="text" id="coordManual" placeholder="O escribi lat, lon (ej: -38.0150, -57.7450)" style="margin-top:0;">
       <button type="button" onclick="aplicarManual('coordManual')" style="padding:0 14px; background:#334155; color:#93c5fd; border:1px solid #3b82f6; border-radius:10px; font-weight:600; font-size:12px;">📍 Fijar</button>
     </div>
-    <label>📸 Foto de la hoja o planta (opcional si escaneas por satelite):</label>
+    <label>📸 Foto de la hoja o planta (no hace falta para estimar riesgo):</label>
     <input type="file" name="foto" accept="image/*" required>
-    <button type="submit" class="btn-main">🔍 Analizar Foto con IA Botanica</button>
+    <button type="submit" class="btn-main">🔍 Analizar foto de papa</button>
   </form>
   {% if clima %}
   <div class="clima">
@@ -211,7 +207,7 @@ HTML = """
     <input type="hidden" name="lat" id="latSat" value="{{lat_actual}}">
     <input type="hidden" name="lon" id="lonSat" value="{{lon_actual}}">
     <input type="hidden" name="hectareas" id="haSat" value="0">
-    <button type="submit" class="btn-sat">🛰️ Escanear Lote por Satelite (Sin Foto)</button>
+    <button type="submit" class="btn-sat">🛰️ Estimar riesgo por zona y clima</button>
   </form>
   {% if historial %}<h3 class="sec-title">📋 Ultimos registros</h3>{% for h in historial[:5] %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b><br>{{h.resumen}}</div>{% endfor %}{% endif %}
 </div>
