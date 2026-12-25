@@ -210,7 +210,8 @@ HTML = """
   </div>
   <div id="mapa"></div>
   <div style="font-size:12px; color:#94a3b8; margin-top:6px;">🌍 Fecha Sentinel-2: <input type="date" id="fechaHls" style="width:auto; padding:6px; margin-top:0;"> (elegi la capa con el boton de capas del mapa)</div>
-  <div style="display:flex; gap:8px; margin-top:8px;">
+  <button type="button" id="btnCirc" onclick="toggleCirculo()" style="width:100%; padding:10px; margin-top:8px; background:#0e7490; color:#cffafe; border:1px solid #22d3ee; border-radius:8px; font-weight:600; font-size:12px;">⭕ Pivote (círculo)</button>
+<div style="display:flex; gap:8px; margin-top:8px;">
     <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:9px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote (Hectareas)</button>
     <button type="button" onclick="limpiarLote()" style="padding:9px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
   </div>
@@ -295,9 +296,32 @@ function calcHectareas(pts){
   return Math.abs(area * R * R / 2) / 10000;
 }
 function abrirSentinel(){ const c = pinActual.getLatLng(); window.open('https://browser.dataspace.copernicus.eu/?zoom=14&lat=' + c.lat.toFixed(5) + '&lng=' + c.lng.toFixed(5) + '&datasetId=S2_L2A_CDAS&layerId=1_TRUE_COLOR&date=latest', '_blank'); }
-function toggleLote(){ modoLote = !modoLote; const b = document.getElementById('btnLote'); b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote (Hectareas)'; b.style.background = modoLote ? '#b45309' : '#065f46'; }
-function limpiarLote(){ vertices = []; if(poligono){ map.removeLayer(poligono); poligono = null; } document.getElementById('infoLote').innerText = ''; document.getElementById('haSat').value = '0'; }
+function toggleLote(){ modoLote = !modoLote; if(modoLote && modoCirc) toggleCirculo(); const b = document.getElementById('btnLote'); b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote (Hectareas)'; b.style.background = modoLote ? '#b45309' : '#065f46'; }
+function limpiarLote(){ if(circ){ map.removeLayer(circ); circ = null; } centroC = null; vertices = []; if(poligono){ map.removeLayer(poligono); poligono = null; } document.getElementById('infoLote').innerText = ''; document.getElementById('haSat').value = '0'; }
+let modoCirc = false, centroC = null, circ = null;
+function toggleCirculo(){
+  modoCirc = !modoCirc; centroC = null;
+  if(modoCirc){ modoLote = false; const bl = document.getElementById('btnLote'); bl.innerText = '✏️ Delimitar Lote (Hectareas)'; bl.style.background = '#065f46'; }
+  const b = document.getElementById('btnCirc');
+  b.innerText = modoCirc ? '✅ Toca el centro y despues el borde' : '⭕ Pivote (círculo)';
+  b.style.background = modoCirc ? '#b45309' : '#0e7490';
+}
 map.on('click', e => {
+if(modoCirc){
+  if(!centroC){
+    centroC = e.latlng; if(circ){ map.removeLayer(circ); circ = null; }
+    document.getElementById('infoLote').innerText = '📍 Centro marcado: toca el borde del pivote';
+  } else {
+    const r = centroC.distanceTo(e.latlng);
+    if(circ) map.removeLayer(circ);
+    circ = L.circle(centroC, {radius: r, color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
+    const ha = Math.PI * r * r / 10000;
+    document.getElementById('haSat').value = ha.toFixed(2);
+    document.getElementById('infoLote').innerText = '⭕ Pivote: ' + ha.toFixed(2) + ' ha (radio ' + Math.round(r) + ' m)';
+    centroC = null;
+  }
+  return;
+}
   if(modoLote){
     vertices.push(e.latlng); if(poligono) map.removeLayer(poligono);
     poligono = L.polygon(vertices, {color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
