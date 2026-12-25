@@ -79,30 +79,21 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
         return "Error: Falta configurar GROQ_API_KEY."
     s, p = chr(47), chr(46)
     url = f"https:{s}{s}api{p}groq{p}com{s}openai{s}v1{s}chat{s}completions"
-    sup_txt = f"{hectareas} hectareas delimitadas" if float(hectareas or 0) > 0 else "radio de lote puntual"
+    sup_txt = f"{hectareas} hectareas delimitadas" if float(hectareas or 0) > 0 else "punto satelital en lote"
     prompt = (
         f"Actua como sistema de monitoreo satelital agricola (estilo Satellites on Fire) en Argentina. "
         f"Coordenadas: {lat}, {lon} ({zona_nombre}). Superficie: {sup_txt}. "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. Pronostico: {pronostico}. "
-        "Sin requerir foto de hoja, genera un INFORME SATELITAL REMOTO DEL LOTE evaluando el riesgo fitosanitario y de estres para cultivos tipicos de esa coordenada en esta epoca. "
-        "PROHIBIDO saludar. Responde directo en 4 secciones:
-"
-        "1. ZONA PRODUCTIVA Y CULTIVOS PROBABLES: Segun la coordenada geografica exacta.
-"
-        "2. INDICE DE RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o presion de plagas/hongos.
-"
-        "3. SECTORES A INSPECCIONAR: Que plagas o enfermedades monitorear prioritariamente en esas hectareas.
-"
+        "Sin requerir foto de hoja, genera un INFORME SATELITAL REMOTO DEL LOTE evaluando riesgo fitosanitario y de estres para cultivos tipicos de esa coordenada en esta epoca. "
+        "PROHIBIDO saludar. Responde directo en 4 secciones:\n"
+        "1. ZONA PRODUCTIVA Y CULTIVOS PROBABLES: Segun la coordenada geografica exacta.\n"
+        "2. INDICE DE RIESGO SATELITAL / CLIMATICO: Nivel (BAJO / MEDIO / ALTO) de estres hidrico, termico o presion de plagas.\n"
+        "3. SECTORES A INSPECCIONAR: Que plagas o enfermedades monitorear prioritariamente en esas hectareas.\n"
         "4. VENTANA OPERATIVA: Recomendacion de pulverizacion o riego segun el viento y pronostico."
     )
-    payload = {
-        "model": "qwen/qwen3.8-27b", "max_tokens": 600, "temperature": 0.2,
-        "messages": [{"role": "user", "content": prompt}]
-    }
+    payload = {"model": "qwen/qwen3.8-27b", "max_tokens": 600, "temperature": 0.2, "messages": [{"role": "user", "content": prompt}]}
     resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload, timeout=40)
-    if resp.status_code != 200:
-        return f"Error de IA ({resp.status_code}): {resp.text}"
-    return resp.json()["choices"][0]["message"]["content"]
+    return resp.json()["choices"][0]["message"]["content"] if resp.status_code == 200 else f"Error IA ({resp.status_code}): {resp.text}"
 
 def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     clave = obtener_clave()
@@ -118,21 +109,15 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     prompt = (
         f"Actua como botanico taxonomista y fitopatologo experto en Argentina ({zona_nombre}). "
         f"Clima actual: {temp}C, {hum}% HR, {lluvia}mm lluvia, viento {viento} km/h. "
-        "PROTOCOLO DE PRECISION EXTREMA: "
-        "1) Enfocate en la planta PRINCIPAL del centro de la imagen (si hay otras atras, solo mencionalas al final en una linea). "
-        "2) Aplica clave dicotomica de manual antes de nombrar la especie: analiza tamano real de hoja, textura (coriacea vs herbacea), apice (redondeado/emarginado en Buxus vs agudo en Ligustrum), borde y porte. Nunca confundas especies gemelas. "
-        "3) Evalua sanidad con rigor: si el follaje esta verde y integro, responde PLANTA SANA. Si hay dano, diferencia hongos, bacterias, virus, acaros, insectos o carencias minerales. "
-        "PROHIBIDO saludar. Responde directo con estas 5 secciones:
-"
-        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico, Familia y Rasgo clave que confirma la especie.
-"
-        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos.
-"
-        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).
-"
-        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa.
-"
-        "5. MANEJO Y CLIMA: Accion recomendada segun los datos meteorologicos actuales."
+        "PROTOCOLO DE PRECISION EXTREMA: 1) Enfocate en la planta PRINCIPAL del centro. "
+        "2) Aplica clave dicotomica de manual (tamano de hoja, textura coriacea vs herbacea, apice redondeado en Buxus vs agudo en Ligustrum, porte). "
+        "3) Evalua sanidad: si el follaje esta verde e integro, responde PLANTA SANA. Si hay dano, diferencia hongos, bacterias, virus, acaros, insectos o carencias. "
+        "PROHIBIDO saludar. Responde directo con estas 5 secciones:\n"
+        "1. FICHA BOTANICA: Nombre comun, Nombre cientifico, Familia y Rasgo clave.\n"
+        "2. DATOS DE MANUAL: Ciclo, requerimientos (luz, riego, suelo) y usos.\n"
+        "3. ESTADO SANITARIO Y DIAGNOSTICO: Plaga, enfermedad, carencia o PLANTA SANA (con % de certeza).\n"
+        "4. SIGNOS CLINICOS OBSERVADOS: Descripcion tecnica precisa.\n"
+        "5. MANEJO Y CLIMA: Accion recomendada segun el clima actual."
     )
     payload = {
         "model": "qwen/qwen3.8-27b", "max_tokens": 750, "temperature": 0.1,
@@ -142,57 +127,44 @@ def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
         ]}]
     }
     resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload, timeout=45)
-    if resp.status_code != 200:
-        return f"Error de IA ({resp.status_code}): {resp.text}"
-    return resp.json()["choices"][0]["message"]["content"]
+    return resp.json()["choices"][0]["message"]["content"] if resp.status_code == 200 else f"Error IA ({resp.status_code}): {resp.text}"
 HTML = """
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AgroVision AI</title>
 <link rel="stylesheet" href="{{url_leaf_css}}"/>
-<script src="{{url_leaf_js}}">let modoLote=false,vertices=[],poligono=null;
-function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
-function irACoord(){
-  const val = document.getElementById('busqCoord').value.split(',');
-  if(val.length === 2){
-    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
-    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
-  }
-}
-function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
-function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
-map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
-</script>
+<script src="{{url_leaf_js}}"></script>
 <style>
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
   .card { max-width: 480px; margin: auto; background: #1e293b; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
   h1 { color: #4ade80; margin: 0 0 4px 0; font-size: 24px; }
   p.sub { color: #94a3b8; font-size: 14px; margin-top: 0; }
   label { display: block; margin-top: 14px; font-weight: 600; font-size: 14px; color: #cbd5e1; }
-  select, input[type=file] { width: 100%; padding: 12px; margin-top: 6px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
+  select, input[type=file], input[type=text] { width: 100%; padding: 11px; margin-top: 6px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; font-size: 13px; }
   .btn-gps { width: 100%; padding: 10px; margin-top: 8px; background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; border-radius: 10px; font-weight: 600; }
-  .btn-main { width: 100%; padding: 14px; margin-top: 18px; background: #22c55e; color: #052e16; font-weight: 700; font-size: 16px; border: none; border-radius: 10px; }
+  .btn-main { width: 100%; padding: 14px; margin-top: 16px; background: #22c55e; color: #052e16; font-weight: 700; font-size: 15px; border: none; border-radius: 10px; }
+  .btn-sat { width: 100%; padding: 13px; margin-top: 10px; background: #0284c7; color: #fff; font-weight: 700; font-size: 14px; border: none; border-radius: 10px; }
   .btn-wa { display: block; text-align: center; padding: 12px; margin-top: 14px; background: #16a34a; color: #fff; text-decoration: none; font-weight: 700; border-radius: 10px; }
   .clima { background: #0f172a; padding: 12px; border-radius: 10px; margin-top: 16px; border-left: 4px solid #38bdf8; font-size: 14px; }
   .alerta { background: #172554; padding: 10px; border-radius: 8px; margin-top: 8px; border-left: 4px solid #f59e0b; font-size: 13px; }
   .res { background: #0f172a; padding: 14px; border-radius: 10px; margin-top: 12px; border-left: 4px solid #4ade80; line-height: 1.5; white-space: pre-line; font-size: 14px; }
   .res b { color: #86efac; }
   .sec-title { font-size: 15px; color: #94a3b8; margin: 22px 0 10px 0; border-top: 1px solid #334155; padding-top: 14px; }
-  #mapa { height: 240px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; }
+  #mapa { height: 250px; width: 100%; border-radius: 12px; border: 1px solid #334155; z-index: 1; margin-top: 8px; }
   .item { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; color: #cbd5e1; }
 </style></head><body><div class="card">
-  <h1>🌱 AgroVision AI</h1><p class="sub">Enciclopedia Botanica + Mapa Satelital + Clima</p>
+  <h1>🌱 AgroVision AI</h1><p class="sub">Monitoreo Satelital de Lotes + Enciclopedia Botanica</p>
   <form method="POST" enctype="multipart/form-data">
     <label>📍 Zona del cultivo:</label>
     <select name="zona" id="zona">{% for k, v in zonas.items() %}<option value="{{k}}" {% if k == zona_sel %}selected{% endif %}>{{v[0]}}</option>{% endfor %}</select>
     <input type="hidden" name="lat" id="lat" value="{{lat_actual}}"><input type="hidden" name="lon" id="lon" value="{{lon_actual}}">
     <button type="button" class="btn-gps" id="btnGps" onclick="usarGPS()">🛰️ Usar mi ubicacion GPS exacta</button>
-    <div style="display:flex; gap:6px; margin-top:8px;">
-      <input type="text" id="coordManual" placeholder="O escribi lat, lon (ej: -38.0150, -57.7450)" style="flex:1; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:12px;">
-      <button type="button" onclick="aplicarManual()" style="padding:0 14px; background:#334155; color:#93c5fd; border:1px solid #3b82f6; border-radius:8px; font-weight:600; font-size:12px;">📍 Fijar</button>
+    <div style="display:flex; gap:6px; margin-top:6px;">
+      <input type="text" id="coordManual" placeholder="O escribi lat, lon (ej: -38.0150, -57.7450)" style="margin-top:0;">
+      <button type="button" onclick="aplicarManual('coordManual')" style="padding:0 14px; background:#334155; color:#93c5fd; border:1px solid #3b82f6; border-radius:10px; font-weight:600; font-size:12px;">📍 Fijar</button>
     </div>
-    <label>📸 Foto de la hoja o planta:</label>
+    <label>📸 Foto de la hoja o planta (opcional si escaneas por satelite):</label>
     <input type="file" name="foto" accept="image/*" required>
-    <button type="submit" class="btn-main">🔍 Identificar y Diagnosticar</button>
+    <button type="submit" class="btn-main">🔍 Analizar Foto con IA Botanica</button>
   </form>
   {% if clima %}
   <div class="clima">
@@ -201,124 +173,76 @@ map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poli
   </div>
   {% for a in alertas %}<div class="alerta">{{a}}</div>{% endfor %}
   <div class="res">{{resultado|safe}}</div>
-  <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir ficha por WhatsApp</a>
+  <a class="btn-wa" href="{{link_wa}}" target="_blank">📲 Compartir parte + ubicacion por WhatsApp</a>
   {% endif %}
-  <h3 class="sec-title">🛰️ Mapa Satelital de Anomalias en el Lote</h3>
-  <div style="display:flex; gap:6px; margin-bottom:8px;">
-    <input type="text" id="busqCoord" placeholder="Ej: -38.0150, -57.7450" style="flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:12px;">
-    <button type="button" onclick="irACoord()" style="padding:8px 12px; background:#3b82f6; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:12px;">🔎 Ir</button>
+  <h3 class="sec-title">🛰️ Mapa Satelital de Lotes y Anomalias</h3>
+  <div style="display:flex; gap:6px;">
+    <input type="text" id="busqCoord" placeholder="Ir a coordenadas: -38.0150, -57.7450" style="margin-top:0;">
+    <button type="button" onclick="aplicarManual('busqCoord')" style="padding:0 14px; background:#3b82f6; color:#fff; border:none; border-radius:10px; font-weight:600; font-size:12px;">🔎 Ir</button>
   </div>
-  <div id="mapa"></div><div style="display:flex;gap:8px;margin-top:8px;"><button type="button" id="btnLote" onclick="toggleLote()" style="flex:1;padding:8px;background:#065f46;color:#6ee7b7;border:1px solid #10b981;border-radius:8px;font-weight:600;font-size:12px;">✏️ Delimitar Lote</button><button type="button" onclick="limpiarLote()" style="padding:8px 12px;background:#334155;color:#cbd5e1;border:none;border-radius:8px;font-size:12px;">🗑️ Borrar</button></div><div id="infoLote" style="font-size:12px;color:#4ade80;font-weight:600;margin-top:6px;"></div>
-  <form method="POST" style="margin-top:8px;">
+  <div id="mapa"></div>
+  <div style="display:flex; gap:8px; margin-top:8px;">
+    <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:9px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote (Hectareas)</button>
+    <button type="button" onclick="limpiarLote()" style="padding:9px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
+  </div>
+  <div id="infoLote" style="font-size:12px; color:#4ade80; font-weight:600; margin-top:6px;"></div>
+  <form method="POST">
     <input type="hidden" name="modo_sat" value="1">
     <input type="hidden" name="zona" value="{{zona_sel}}">
     <input type="hidden" name="lat" id="latSat" value="{{lat_actual}}">
     <input type="hidden" name="lon" id="lonSat" value="{{lon_actual}}">
     <input type="hidden" name="hectareas" id="haSat" value="0">
-    <button type="submit" style="width:100%; padding:11px; background:#0284c7; color:#fff; border:none; border-radius:8px; font-weight:700; font-size:13px;">🛰️ Escanear Lote por Satelite (Sin Foto)</button>
+    <button type="submit" class="btn-sat">🛰️ Escanear Lote por Satelite (Sin Foto)</button>
   </form>
-  <div style="display:flex; gap:8px; margin-top:8px;">
-    <button type="button" id="btnLote" onclick="toggleLote()" style="flex:1; padding:8px; background:#065f46; color:#6ee7b7; border:1px solid #10b981; border-radius:8px; font-weight:600; font-size:12px;">✏️ Delimitar Lote</button>
-    <button type="button" onclick="limpiarLote()" style="padding:8px 12px; background:#334155; color:#cbd5e1; border:none; border-radius:8px; font-size:12px;">🗑️ Borrar</button>
-  </div>
-  <div id="infoLote" style="font-size:12px; color:#4ade80; font-weight:600; margin-top:6px;"></div>
-  <div style="font-size:11px; color:#94a3b8; margin-top:4px;">🟢 Planta Sana | 🔴 Alerta Fitosanitaria (toca un punto o dibuja el lote)</div>
   {% if historial %}<h3 class="sec-title">📋 Ultimos registros</h3>{% for h in historial[:5] %}<div class="item"><b>{{h.fecha}} - {{h.zona}}</b><br>{{h.resumen}}</div>{% endfor %}{% endif %}
 </div>
 <script>
 const latIni = {{lat_actual}}, lonIni = {{lon_actual}};
 const map = L.map('mapa').setView([latIni, lonIni], 15);
 L.tileLayer('{{url_sat}}', { attribution: 'Esri Satelite' }).addTo(map);
+let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 const puntos = {{ historial | tojson }};
 puntos.forEach(p => {
   if(p.lat && p.lon){
     const color = p.sano ? '#22c55e' : '#ef4444';
-    L.circleMarker([p.lat, p.lon], {radius: 8, fillColor: color, color: '#fff', weight: 2, fillOpacity: 0.9})
-      .addTo(map).bindPopup('<b>' + p.fecha + '</b><br>' + p.resumen);
+    L.circleMarker([p.lat, p.lon], {radius: 8, fillColor: color, color: '#fff', weight: 2, fillOpacity: 0.9}).addTo(map).bindPopup('<b>' + p.fecha + '</b><br>' + p.resumen);
   }
 });
-let pinActual = L.marker([latIni, lonIni], {draggable: true}).addTo(map);
 function fijarPunto(lt, ln, texto){
   lt = parseFloat(lt).toFixed(6); ln = parseFloat(ln).toFixed(6);
-  document.getElementById('lat').value = lt; if(document.getElementById('latSat')) document.getElementById('latSat').value = lt;
-  document.getElementById('lon').value = ln; if(document.getElementById('lonSat')) document.getElementById('lonSat').value = ln;
-  pinActual.setLatLng([lt, ln]);
-  map.setView([lt, ln], 18);
+  document.getElementById('lat').value = lt; document.getElementById('lon').value = ln;
+  document.getElementById('latSat').value = lt; document.getElementById('lonSat').value = ln;
+  document.getElementById('coordManual').value = lt + ', ' + ln; document.getElementById('busqCoord').value = lt + ', ' + ln;
+  pinActual.setLatLng([lt, ln]); map.setView([lt, ln], 16);
   document.getElementById('btnGps').innerText = texto || ('📍 Punto fijado ('+parseFloat(lt).toFixed(4)+', '+parseFloat(ln).toFixed(4)+')');
-  if(document.getElementById('coordManual')) document.getElementById('coordManual').value = lt + ', ' + ln;
-  if(document.getElementById('busqCoord')) document.getElementById('busqCoord').value = lt + ', ' + ln;
 }
 pinActual.on('dragend', () => { const c = pinActual.getLatLng(); fijarPunto(c.lat, c.lng); });
-let modoLote = false, vertices = [], poligono = null;
-function calcHectareas(pts){
-  if(pts.length < 3) return 0;
-  let area = 0;
-  const R = 6378137;
-  for(let i = 0; i < pts.length; i++){
-    let p1 = pts[i], p2 = pts[(i + 1) % pts.length];
-    area += (p2.lng - p1.lng) * Math.PI / 180 * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180));
-  }
-  return Math.abs(area * R * R / 2) / 10000;
-}
-function irACoord(){
-  const val = document.getElementById('busqCoord').value.split(',');
-  if(val.length === 2){
-    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
-    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
-  }
-}
-function toggleLote(){
-  modoLote = !modoLote;
-  const b = document.getElementById('btnLote');
-  b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote';
-  b.style.background = modoLote ? '#b45309' : '#065f46';
-}
-function limpiarLote(){
-  vertices = [];
-  if(poligono){ map.removeLayer(poligono); poligono = null; }
-  document.getElementById('infoLote').innerText = '';
-}
-map.on('click', e => {
-  if(modoLote){
-    vertices.push(e.latlng);
-    if(poligono) map.removeLayer(poligono);
-    poligono = L.polygon(vertices, {color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
-    const ha = calcHectareas(vertices); if(document.getElementById('haSat')) document.getElementById('haSat').value = ha.toFixed(2);
-    document.getElementById('infoLote').innerText = vertices.length >= 3 ? ('📐 Superficie del lote: ' + ha.toFixed(2) + ' hectareas (' + vertices.length + ' vertices)') : ('📍 Vertice ' + vertices.length + ' marcado (toca al menos 3 esquinas)');
-  } else {
-    fijarPunto(e.latlng.lat, e.latlng.lng);
-  }
-});
-
-function aplicarManual(){
-  const val = document.getElementById('coordManual').value.split(',');
-  if(val.length === 2){
-    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
-    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada manual fijada');
-  }
+function aplicarManual(idInput){
+  const val = document.getElementById(idInput).value.split(',');
+  if(val.length === 2){ const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim()); if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada manual fijada'); }
 }
 function usarGPS(){
   const b = document.getElementById('btnGps');
   if(!navigator.geolocation){ b.innerText='GPS no disponible'; return; }
   b.innerText='⏳ Calibrando satelites GPS...';
-  navigator.geolocation.getCurrentPosition(p=>{
-    const acc = Math.round(p.coords.accuracy);
-    fijarPunto(p.coords.latitude, p.coords.longitude, '✅ GPS exacto (±'+acc+'m)');
-  }, ()=>{ b.innerText='⚠️ Activa la Ubicacion del celular o toca el mapa'; },
-  {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  navigator.geolocation.getCurrentPosition(p=>{ fijarPunto(p.coords.latitude, p.coords.longitude, '✅ GPS exacto (±'+Math.round(p.coords.accuracy)+'m)'); }, ()=>{ b.innerText='⚠️ Activa Ubicacion o escribi las coordenadas'; }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
 }
-let modoLote=false,vertices=[],poligono=null;
-function calcHectareas(pts){if(pts.length<3)return 0;let area=0,R=6378137;for(let i=0;i<pts.length;i++){let p1=pts[i],p2=pts[(i+1)%pts.length];area+=(p2.lng-p1.lng)*Math.PI/180*(2+Math.sin(p1.lat*Math.PI/180)+Math.sin(p2.lat*Math.PI/180));}return Math.abs(area*R*R/2)/10000;}
-function irACoord(){
-  const val = document.getElementById('busqCoord').value.split(',');
-  if(val.length === 2){
-    const lt = parseFloat(val[0].trim()), ln = parseFloat(val[1].trim());
-    if(!isNaN(lt) && !isNaN(ln)) fijarPunto(lt, ln, '📍 Coordenada cargada');
-  }
+let modoLote = false, vertices = [], poligono = null;
+function calcHectareas(pts){
+  if(pts.length < 3) return 0; let area = 0, R = 6378137;
+  for(let i = 0; i < pts.length; i++){ let p1 = pts[i], p2 = pts[(i + 1) % pts.length]; area += (p2.lng - p1.lng) * Math.PI / 180 * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180)); }
+  return Math.abs(area * R * R / 2) / 10000;
 }
-function toggleLote(){modoLote=!modoLote;const b=document.getElementById("btnLote");b.innerText=modoLote?"✅ Finalizar Lote (toca vertices)":"✏️ Delimitar Lote";b.style.background=modoLote?"#b45309":"#065f46";}
-function limpiarLote(){vertices=[];if(poligono){map.removeLayer(poligono);poligono=null;}document.getElementById("infoLote").innerText="";}
-map.off("click");map.on("click",e=>{if(modoLote){vertices.push(e.latlng);if(poligono)map.removeLayer(poligono);poligono=L.polygon(vertices,{color:"#4ade80",fillColor:"#22c55e",fillOpacity:0.25,weight:2}).addTo(map);const ha=calcHectareas(vertices);document.getElementById("infoLote").innerText=vertices.length>=3?("📐 Superficie: "+ha.toFixed(2)+" ha ("+vertices.length+" vertices)"):("📍 Vertice "+vertices.length+" marcado");}else if(typeof fijarPunto==="function"){fijarPunto(e.latlng.lat,e.latlng.lng);}});
+function toggleLote(){ modoLote = !modoLote; const b = document.getElementById('btnLote'); b.innerText = modoLote ? '✅ Finalizar Lote (toca vertices)' : '✏️ Delimitar Lote (Hectareas)'; b.style.background = modoLote ? '#b45309' : '#065f46'; }
+function limpiarLote(){ vertices = []; if(poligono){ map.removeLayer(poligono); poligono = null; } document.getElementById('infoLote').innerText = ''; document.getElementById('haSat').value = '0'; }
+map.on('click', e => {
+  if(modoLote){
+    vertices.push(e.latlng); if(poligono) map.removeLayer(poligono);
+    poligono = L.polygon(vertices, {color: '#4ade80', fillColor: '#22c55e', fillOpacity: 0.25, weight: 2}).addTo(map);
+    const ha = calcHectareas(vertices); document.getElementById('haSat').value = ha.toFixed(2);
+    document.getElementById('infoLote').innerText = vertices.length >= 3 ? ('📐 Superficie: ' + ha.toFixed(2) + ' ha (' + vertices.length + ' vertices)') : ('📍 Vertice ' + vertices.length + ' marcado');
+  } else { fijarPunto(e.latlng.lat, e.latlng.lng); }
+});
 </script></body></html>
 """
 
@@ -334,7 +258,6 @@ def home():
     url_sat = f"https:{s}{s}server{p}arcgisonline{p}com{s}ArcGIS{s}rest{s}services{s}World_Imagery{s}MapServer{s}tile{s}" + "{z}/{y}/{x}"
     try:
         if request.method == "POST":
-            modo_sat = request.form.get("modo_sat") == "1"
             lat_gps, lon_gps = request.form.get("lat"), request.form.get("lon")
             if lat_gps and lon_gps:
                 zona_nombre, lat, lon = f"Lote GPS ({lat_gps}, {lon_gps})", float(lat_gps), float(lon_gps)
@@ -343,20 +266,20 @@ def home():
             lat_actual, lon_actual = lat, lon
             t, h, ll, v, alertas, pronostico = consultar_clima_y_alertas(lat, lon)
             clima = f"🌡️ {t}°C | 💧 {h}% | 🌧️ {ll}mm | 💨 {v} km/h"
+            modo_sat = request.form.get("modo_sat") == "1"
             hectareas = request.form.get("hectareas", "0")
             if modo_sat:
                 crudo = analizar_lote_satelital(zona_nombre, lat, lon, hectareas, t, h, ll, v, pronostico)
-            else:
+            elif "foto" in request.files and request.files["foto"].filename:
                 crudo = analizar_cultivo(request.files["foto"], zona_nombre, t, h, ll, v)
+            else:
+                crudo = "Selecciona una foto o usa el boton azul de Escaneo Satelital."
             limpio = crudo.replace("*", "")
-            es_sana = "PLANTA SANA" in limpio.upper()
+            es_sana = ("PLANTA SANA" in limpio.upper()) or ("BAJO" in limpio.upper() and modo_sat)
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
             resultado = formatear_html(crudo)
-            p = chr(46)
             url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
-            p = chr(46)
-            url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
-            texto_wa = requests.utils.quote(f"🌱 *Parte Fitosanitario AgroVision AI*\n📍 {zona_nombre}\n🗺️ Ubicacion exacta: {url_gmaps}\n{clima}\n\n{limpio}")
+            texto_wa = requests.utils.quote(f"🌱 *Parte AgroVision AI*\n📍 {zona_nombre}\n🗺️ Mapa: {url_gmaps}\n{clima}\n\n{limpio}")
             link_wa = f"https:{s}{s}wa.me{s}?text={texto_wa}"
     except Exception as e:
         clima = "Aviso del sistema"
