@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Flask, request, render_template_string
 from PIL import Image, ImageOps
 from markupsafe import escape
-from expertos import prompt_foto, prompt_lote
+from expertos import prompt_foto, prompt_lote, armar_parte_lote
 from riesgo import alerta_tizon
 
 app = Flask(__name__)
@@ -99,7 +99,7 @@ def obtener_localidad_real(lat, lon):
     except Exception:
         return ""
 
-def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico):
+def _ia_lote(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico):
     clave = obtener_clave()
     if not clave:
         return "Error: Falta configurar GROQ_API_KEY."
@@ -124,6 +124,10 @@ def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia,
     payload = {"model": "qwen/qwen3.8-27b", "max_tokens": 650, "temperature": 0.1, "messages": [{"role": "user", "content": prompt}]}
     resp = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, json=payload, timeout=40)
     return resp.json()["choices"][0]["message"]["content"] if resp.status_code == 200 else f"Error IA ({resp.status_code}): {resp.text}"
+
+def analizar_lote_satelital(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico):
+    ia = _ia_lote(zona_nombre, lat, lon, hectareas, temp, hum, lluvia, viento, pronostico)
+    return armar_parte_lote(request.form.get("cultivo"), obtener_localidad_real(lat, lon), hectareas, lat, lon, viento, lluvia, ia)
 
 def analizar_cultivo(imagen_file, zona_nombre, temp, hum, lluvia, viento):
     clave = obtener_clave()
@@ -335,6 +339,9 @@ document.getElementById('zona').addEventListener('change', e => {
   fijarPunto(z[1], z[2], '📍 ' + z[0]);
   document.querySelector('input[type=hidden][name=zona]').value = e.target.value;
 });
+document.querySelectorAll('select[name=cultivo]').forEach(s => s.addEventListener('change', () => {
+  document.querySelectorAll('select[name=cultivo]').forEach(o => o.value = s.value);
+}));
 </script></body></html>
 """
 
