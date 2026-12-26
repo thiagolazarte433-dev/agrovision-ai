@@ -6,13 +6,19 @@ CULTIVOS = {
 REGLAS = ("No inventes datos. Viento: apto para pulverizar hasta 20 km/h. No des horarios ni productos. "
           "No uses la palabra optimo. No llames alta ni baja a la humedad si esta entre 40 y 70%. ")
 
+DIFERENCIAS = {"papa": ("Diferencia clave entre tizones: el TARDIO (Phytophthora infestans) da manchas oscuras, acuosas e irregulares "
+ "de bordes difusos, avanza rapido, a veces con pelusa blanca en el reves y lesiones en tallos y nervaduras. "
+ "El TEMPRANO (Alternaria) da manchas con anillos concentricos tipo blanco de tiro y halo amarillo, en hojas mas viejas. "
+ "Sin anillos concentricos claros no descartes el tardio, que es el urgente. "
+ "Si no podes distinguirlos, escribi 'tizon, no se distingue cual' y menciona ambos. ")}
+
 def elegir(c):
     return c if c in CULTIVOS else "papa"
 
 def prompt_foto(c, zona, t, h, ll, v):
     c = elegir(c)
     return (f"Sos fitopatologo especialista en {c} en Argentina ({zona}). Revisa: {CULTIVOS[c]}. "
-            f"Clima: {t}C, {h}% HR, {ll}mm, viento {v} km/h. " + REGLAS +
+            f"Clima: {t}C, {h}% HR, {ll}mm, viento {v} km/h. " + REGLAS + DIFERENCIAS.get(c, "") +
             f"Si la planta no es {c} o la foto no alcanza, decilo sin diagnosticar. El clima solo no confirma nada. "
             f"Escribi PLANTA SANA unicamente si es {c} y no hay danos. Responde breve: 1. Cultivo. "
             "2. Diagnostico probable y alternativa. 3. Sintomas visibles. 4. Que revisar y cuando llamar a un agronomo.")

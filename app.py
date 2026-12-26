@@ -386,6 +386,8 @@ def home():
             es_sana = ("PLANTA SANA" in limpio.upper()) or (modo_sat and re.search(r"NIVEL\W*(DE RIESGO\W*)?BAJO", limpio.upper()) is not None)
             guardar_historial(zona_nombre, clima, limpio, lat, lon, es_sana)
             resultado = formatear_html(crudo)
+            if not es_sana and not modo_sat and re.search(r"tard[ií]o|phytophthora", limpio, re.I):
+                resultado = "<b>⚠️ Posible tizon tardio: revisa el lote hoy y consulta a un agronomo. Avanza rapido con humedad.</b>\n\n" + resultado
             url_gmaps = f"https:{s}{s}maps{p}google{p}com{s}?q={lat},{lon}"
             texto_wa = requests.utils.quote(f"🌱 *Parte AgroVision AI*\n📍 {zona_nombre}\n🗺️ Mapa: {url_gmaps}\n{clima}\n\n{limpio}")
             link_wa = f"https:{s}{s}wa.me{s}?text={texto_wa}"
